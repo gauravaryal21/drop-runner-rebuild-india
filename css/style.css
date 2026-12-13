@@ -92,11 +92,39 @@ kbd{background:rgba(255,255,255,.14); border:1px solid var(--line); border-botto
 .stats-grid>div{background:rgba(255,255,255,.06); border:1px solid var(--line); border-radius:14px; padding:12px; text-align:center}
 .stats-grid b{display:block; font-size:1.45rem}
 .stats-grid small{color:var(--mut)}
+/* ---------- Intel branding, journey, combo, popups, win ---------- */
+.intel-strip{display:flex; align-items:center; gap:10px; background:#0068b5; color:#fff; border-radius:12px;
+  padding:8px 14px; font-size:.72rem; font-weight:800; letter-spacing:.14em; margin-bottom:12px; flex-wrap:wrap}
+.intel-logo{background:#fff; color:#0068b5; font-size:1.05rem; font-weight:900; font-style:italic;
+  padding:2px 12px 4px; border-radius:99px; letter-spacing:.02em; line-height:1}
+.lvl{background:#0068b5; color:#fff; border-radius:99px; padding:1px 8px; font-weight:800}
+#comboBadge{display:inline-block; margin-top:2px; background:#ff7a1a; color:#2b1200; font-weight:900;
+  border-radius:99px; padding:3px 12px; font-size:.8rem; animation:comboPop .18s ease-out}
+@keyframes comboPop{50%{transform:scale(1.25)}}
+body.calm #comboBadge{animation:none}
+#journey{position:absolute; top:12px; left:50%; transform:translateX(-50%); width:min(430px,42vw); padding:10px 16px 6px}
+.journey-track{position:relative; height:10px; border-radius:99px; background:rgba(255,255,255,.16)}
+.journey-track>i{display:block; height:100%; width:0%; background:#17b9a5; border-radius:99px; transition:width .3s}
+.jmark{position:absolute; top:-9px; transform:translateX(-50%); font-size:1rem; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.journey-labels{display:flex; justify-content:space-between; font-size:.6rem; color:var(--mut); margin-top:5px; letter-spacing:.02em}
+#popups{position:absolute; inset:0; overflow:hidden}
+.pop{position:absolute; transform:translate(-50%,0); font-weight:900; font-size:1.15rem; color:#fff;
+  text-shadow:0 2px 6px rgba(0,20,35,.8),0 0 14px rgba(23,185,165,.9); animation:popRise .9s ease-out forwards; white-space:nowrap}
+.pop.bad{color:#ffb3b3; text-shadow:0 2px 6px rgba(40,0,0,.8),0 0 14px rgba(255,60,60,.9)}
+.pop.gold{color:#ffe29a; text-shadow:0 2px 6px rgba(40,25,0,.8),0 0 16px rgba(255,170,40,.95)}
+@keyframes popRise{0%{opacity:0; transform:translate(-50%,6px) scale(.6)}35%{opacity:1; transform:translate(-50%,-8px) scale(1.15)}
+  100%{opacity:0; transform:translate(-50%,-52px) scale(1)}}
+body.calm .pop{animation-duration:.4s}
+#winRank{font-size:4.2rem; font-weight:900; color:var(--amber); text-align:center; line-height:1;
+  text-shadow:0 0 26px rgba(255,197,61,.65); margin:4px 0 2px}
+@media (max-width:900px){ #journey{display:none} }
 @media (max-width:640px){
-  .panel{padding:20px 16px} .panel h1{font-size:1.9rem}
+  .panel{padding:16px 14px} .panel h1{font-size:1.9rem}
+  .mission-grid{gap:8px; margin:8px 0} .mission-grid>div{padding:8px 10px}
+  .tagline{margin:4px 0 8px} .options{margin:8px 0; gap:4px} .btn.big{padding:12px}
   .mission-grid{grid-template-columns:1fr}
   .stats-grid{grid-template-columns:repeat(2,1fr)}
   #aiPanel{width:min(262px, calc(100vw - 24px))}
   .hud-left{min-width:180px; max-width:220px}
-  #banner{font-size:.9rem; top:12%}
+  #banner{font-size:.85rem; top:23%; max-width:92vw; white-space:normal; text-align:center; line-height:1.35}
 }

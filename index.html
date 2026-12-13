@@ -15,7 +15,8 @@
 <div id="hud" class="hidden" aria-live="off">
   <div class="card hud-left">
     <div class="hud-score"><span id="hudScore">0</span><small>pts</small></div>
-    <div class="hud-row"><span>📍 <b id="hudDist">0</b> m</span><span>💧 Cleaned <b id="hudClean">0</b></span><span id="hudZone">Canal City</span></div>
+    <div class="hud-row"><span>📍 <b id="hudDist">0</b> m</span><span>💧 Cleaned <b id="hudClean">0</b></span><span id="hudZone">Canal City</span><span id="hudLevel" class="lvl">Lv 1</span></div>
+    <div id="comboBadge" class="hidden">🔥 <span id="comboTxt">x2</span> COMBO</div>
     <div class="bar-wrap" title="City resilience"><div class="bar-label"><span>🏙️ City resilience</span><span id="resPct">100%</span></div>
       <div class="bar"><i id="resBar"></i></div></div>
     <div class="bar-wrap" title="AI difficulty"><div class="bar-label"><span>🤖 AI difficulty</span><span id="diffPct">35%</span></div>
@@ -24,6 +25,15 @@
 
   <div id="banner" class="hidden"></div>
   <div id="toast" class="hidden"></div>
+  <div id="popups"></div>
+
+  <div id="journey" class="card">
+    <div class="journey-track">
+      <i id="journeyFill"></i>
+      <span class="jmark" style="left:0%">🌸</span><span class="jmark" style="left:25%">🚜</span><span class="jmark" style="left:50%">🌆</span><span class="jmark" style="left:75%">🏭</span><span class="jmark" style="left:100%">🏁</span>
+    </div>
+    <div class="journey-labels"><span>Canal City</span><span>Harvest Farm</span><span>Intel Metro</span><span>Chip Fab</span><span>Finish 2200m</span></div>
+  </div>
 
   <div class="hud-buttons">
     <button id="btnAI" class="icon-btn" aria-label="Toggle Intel AI panel" title="Intel AI panel (H)">🤖</button>
@@ -33,7 +43,7 @@
   </div>
 
   <aside id="aiPanel" class="card">
-    <h3>🤖 Intel AI · City Director</h3>
+    <h3>🤖 Intel AI Co-Pilot</h3>
     <p id="aiDevice" class="ai-note">On-device CPU inference · no cloud</p>
     <p id="aiModel" class="ai-note">model —</p>
     <h4>Inputs (live)</h4><div id="aiInputs"></div>
@@ -57,14 +67,16 @@
 <!-- ============ START MENU ============ -->
 <section id="menu" class="overlay">
   <div class="panel">
+    <div class="intel-strip"><span class="intel-logo">intel</span><span>GAME FOR GOOD 2026 · AI PC EDITION · ON-DEVICE INTEL CORE AI</span></div>
     <div class="badges"><span class="badge saffron">Track 1 · PS01 Rebuild India: Intelligent Cities</span><span class="badge teal">Track 2 · AI Remake of a classic marble runner</span></div>
     <h1>💧 Drop Runner</h1>
-    <p class="tagline">You are <b>Drop</b>, a smart-city sensor marble. Roll through a flooded canal city, then a drought-hit farm — the same two worlds as the reference marble-runner video, rebuilt as a city-resilience mission.</p>
+    <p class="tagline">You are <b>Chip</b>, a heroic little Intel Core processor with a hover core. Fly through a flooded canal city, a drought farm, neon Intel Metro and a glowing Chip Fab — the reference runner’s worlds, rebuilt as a city-resilience mission.</p>
+    <p class="tagline">🏁 <b>How it ends:</b> clear all 4 districts and cross the <b>Intel City Gate at 2200 m</b> to save the city (then keep rolling endless if you want). Hit <b>0% resilience</b> and you overheat — run over!</p>
     <div class="mission-grid">
       <div>🌊 <b>Beat the flood</b><br><small>The City AI predicts which lane floods next and warns you before you get there.</small></div>
       <div>♻️ <b>Clean the drains</b><br><small>Collect clean-water data orbs, dodge garbage blockages, keep City Resilience alive.</small></div>
       <div>🤖 <b>An AI director adapts</b><br><small>A trained neural net watches your crashes &amp; pickups and retunes speed + obstacles (all on your Intel CPU).</small></div>
-      <div>🐔 <b>Living world</b><br><small>Train on the embankment, tractors crossing the farm road, flocking chickens that scatter as you approach.</small></div>
+      <div>🐔 <b>Living world</b><br><small>Embankment trains, an overhead monorail, crossing tractors, swooping drones, robot sweepers and flocking chickens that scatter as you approach.</small></div>
     </div>
     <div class="controls-grid">
       <span><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> steer</span>
@@ -80,7 +92,7 @@
       <label><input type="checkbox" id="optCalm"> Calm mode (no flashing banners)</label>
     </fieldset>
     <button id="btnStart" class="btn big">▶ Start rolling</button>
-    <p class="fineprint">Runs 100% on-device in the browser — built &amp; benchmarked for Intel-powered Windows PCs (Intel CPU inference dashboard in-game, press <kbd>H</kbd>). Inspired by <code>reference_game.mp4</code>: canal town → tunnel → autumn farm, chevron ramps, rolling ball. Behind this menu: attract mode, the AI playing by itself.</p>
+    <p class="fineprint">Runs 100% on-device in the browser — built &amp; benchmarked for Intel-powered Windows PCs (Intel AI co-pilot dashboard in-game, press <kbd>H</kbd>). Inspired by <code>reference_game.mp4</code>: canal town → tunnel → autumn farm, chevron ramps, rolling ball — now starring an Intel Core chip. Behind this menu: attract mode, the AI playing by itself.</p>
   </div>
 </section>
 
@@ -108,7 +120,22 @@
   </div>
 </section>
 
+<!-- ============ WIN ============ -->
+<section id="winMenu" class="overlay hidden">
+  <div class="panel">
+    <div class="intel-strip"><span class="intel-logo">intel</span><span>CITY SAVED · ALL 4 DISTRICTS CLEARED</span></div>
+    <h2>🏆 You saved the city!</h2>
+    <div id="winRank">S</div>
+    <p class="tagline" id="winBlurb">Chip crossed the Intel City Gate. The canals run clear, the farms are watered, Metro is flowing and the Fab is humming — all powered by on-device Intel AI.</p>
+    <div id="winStats" class="stats-grid"></div>
+    <button id="btnContinue" class="btn big">∞ Keep rolling (endless)</button>
+    <button id="btnWinAgain" class="btn ghost">↻ Play again</button>
+    <button id="btnWinMenu" class="btn ghost">⌂ Main menu</button>
+  </div>
+</section>
+
 <noscript><p style="padding:2rem;color:#fff">Drop Runner needs JavaScript (and WebGL) to run.</p></noscript>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

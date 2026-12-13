@@ -5,9 +5,10 @@
 A 3D marble-runner remake of the reference game (`reference_game.mp4`, kept in the
 workspace root) rebuilt as an **AI-powered urban-resilience mission**.
 
-- **Track 1 — PS01 “Rebuild India: Intelligent Cities”** (primary): guide a smart-city
-  sensor droplet through a flooded canal city and a drought-hit farm — clean drains,
-  dodge flood lanes, garbage blockages and crossing traffic.
+- **Track 1 — PS01 “Rebuild India: Intelligent Cities”** (primary): guide **Chip**,
+  a heroic hovering Intel Core processor, through 4 districts — a flooded canal
+  city, a drought-hit farm, neon Intel Metro and a glowing Chip Fab — clean drains,
+  dodge flood lanes, drones and blockages, and cross the Intel City Gate at 2200 m.
 - **Track 2 — AI Remake**: the reference is a classic rolling-ball runner; we recreate
   it in 3D with a meaningful AI mechanic that cannot work the same way without AI —
   an on-device neural **City Director** that predicts per-lane flood risk seconds
@@ -26,14 +27,16 @@ inference-latency readouts, scripted demo mode.
 | Start menu | Canal City (portrait, like the reference) |
 |---|---|
 | ![Start menu](docs/shot-menu.jpg) | ![Canal City](docs/shot-canal-portrait.jpg) |
-| **Harvest Farm (portrait)** | **City report (game over)** |
-| ![Harvest Farm](docs/shot-farm-portrait.jpg) | ![Game over](docs/shot-gameover.jpg) |
+| **Intel Metro — billboards, monorail, drones** | **Chip Fab — circuit floor, racks, robot arms** |
+| ![Intel Metro](docs/shot-metro.jpg) | ![Chip Fab](docs/shot-fab.jpg) |
+| **Harvest Farm (portrait)** | **Win screen — Intel City Gate cleared** |
+| ![Harvest Farm](docs/shot-farm-portrait.jpg) | ![Win screen](docs/shot-win.jpg) |
 
-▶ **Demo video:** [`docs/demo.mp4`](docs/demo.mp4) (~31 s, portrait) — autopilot
-canal run with embankment train, tunnel arch, storm surge with the Intel AI
-panel + live benchmark, then the farm biome with tractor crossing. Recorded
-headless (software rendering); re-record on the Intel Windows demo PC for the
-smoothest final cut (see checklist below).
+▶ **Demo video:** [`docs/demo.mp4`](docs/demo.mp4) (~45 s, portrait) — Chip’s
+autopilot run through Canal City (train, tunnel), Intel Metro (monorail,
+drone), the Chip Fab (sweeper bot, magnet powerup) and across the Intel City
+Gate. Recorded headless (software rendering); re-record on the Intel Windows
+demo PC for the smoothest final cut (see checklist below).
 
 ## Play
 
@@ -58,14 +61,34 @@ large HUD text, calm mode (no flashing banners).
 | Bridges over the canal | Bridges every ~100 m |
 | Blue half-pipe aqueduct tunnel | Aqueduct arch-rib tunnel stretches |
 | Yellow chevron ramps | Same ramps, launch you over droplet arcs |
-| Autumn farm: barns, tractors, windmills, hay, pumpkins | Harvest Farm biome, same set dressed as drought farmland |
+| Autumn farm: barns, tractors, windmills, hay, pumpkins | Harvest Farm biome, same set dressed as drought farmland (+ sunflowers) |
 | Chickens & sheep | Flocking chickens (boids) that scatter; sheep pens |
-| Small black ball with blue splash ring | “Drop”, the sensor marble, with splash ring + blob shadow |
+| Small black ball with blue splash ring | **“Chip”** — a hovering Intel Core processor (PCB, gold pins, glowing die) with energy ring + thruster |
+| — (campaign extension) | 🌆 **Intel Metro**: glass towers with glowing Intel adverts, overhead **monorail**, traffic drones, crates |
+| — (campaign extension) | 🏭 **Chip Fab**: circuit-trace floor, server racks, animated robot arms, giant chip props, laser barriers, sweeper bots |
+| — (campaign extension) | 🏁 Finish gate at 2200 m with win rank + endless mode |
 
-Biomes alternate every 550 m. Storm events raise lane water levels (watch the AI
-panel’s flood-risk bars climb), spawn more flood hazards in the predicted lanes,
-and darken the sky. Collect 💧 droplets to clean drains (+resilience); crashes into
-garbage/barriers/tractors cost resilience. Game over at 0%.
+The campaign runs through **4 districts of 550 m each**: 🌸 Canal City →
+🍂 Harvest Farm → 🌆 Intel Metro → 🏭 Chip Fab. Storm events raise lane water
+levels (watch the AI co-pilot’s flood-risk bars climb when you open it with `H`),
+spawn more flood hazards in the predicted lanes, and darken the sky — including
+a forced **final storm** in the last 300 m.
+
+**How it ends**
+- 🏆 **Win:** cross the checkered **Intel City Gate at 2200 m** → +500 bonus,
+  S/A/B/C rank, confetti rollout — then keep going in endless mode if you dare.
+- 💀 **Lose:** resilience hits 0% → Chip overheats and the run ends with a city
+  report (distance, cleaned drains, best combo, AI inference stats).
+- The journey bar at the top tracks your progress through the districts. Along
+  the way: 🔥 combo multiplier for chained pickups, 🎯 missions with point
+  rewards, ⬆️ levels every 10 cleans (Chip burns brighter), 🛡️ shield pickups
+  (absorb one crash) and 🧲 magnets (pull droplets to you for 10 s).
+
+**Obstacles by district:** garbage piles / hay stacks / Intel crates / chip
+crates, jumpable striped + laser barriers, flood & coolant puddles (slow you),
+crossing tractors, Metro **drones flying at jump height (stay low!)**, and Fab
+**sweeper bots** patrolling sideways. Collect 💧 droplets to clean drains
+(+resilience); crashes cost 12%.
 
 ## The AI (honest notes)
 
@@ -93,9 +116,13 @@ Everything runs locally in the browser. No cloud, no server calls after page loa
 
 ### Intel integration & measurable demo
 
-- Inference is plain JS executed by the browser on the **Intel CPU**; the in-game
-  panel (press `H`) shows live inputs/outputs, decisions, avg/p95 inference ms,
-  FPS, and the detected GPU (Intel Iris/UHD via WebGL on Windows).
+- Inference is plain JS executed by the browser on the **Intel CPU**; the
+  in-game co-pilot panel (robot button / press `H` — collapsed by default so
+  the game stays front-and-centre) shows live inputs/outputs, decisions,
+  avg/p95 inference ms, FPS, and the detected GPU (Intel Iris/UHD via WebGL
+  on Windows). Intel branding is woven through the world: Metro billboards
+  (“CORE ULTRA”, “AI PC — NO CLOUD NEEDED”, “GAME FOR GOOD 2026”), Intel-crate
+  pickups props, the finish-gate banner, and Chip’s own glowing die.
 - **Benchmark button** in the panel, or `npm run bench`, measures 20,000
   inferences. Indicative result on the dev machine (Intel Core i5-12450H):
   ~0.001 ms/inference (~10⁶ inferences/s) — the game needs 2 decisions/s.
@@ -122,8 +149,18 @@ npm run train   # retrain src/model.js (needs: pip install numpy)
 ```
 
 Debug/demo URL params: `?demo=1` (autopilot plays itself — also the attract mode
-behind the menu), `?autostart=1` (skip menu), `?dist=620` (start in the farm),
+behind the menu), `?autostart=1` (skip menu), `?dist=620` (farm),
+`?dist=1150` (Intel Metro), `?dist=1720` (Chip Fab), `?dist=2135` (finish gate),
 `?dist=172` (approach the tunnel), `?storm=1` (start in a storm surge).
+
+## Graphics
+
+Stylised low-poly PBR with **PCF soft shadows** (sun shadow-box follows the
+player), **UnrealBloom** post-processing (vendored Three.js addons) so Chip’s
+die, lamps, billboards and Fab lights genuinely glow, per-biome skies/fog
+(Fab is a moody dusk), and ambient particles (canal petals, farm leaves, metro
+sparkles, fab dust). An **auto-quality governor** steps bloom → shadows →
+pixel-ratio down if FPS drops, so the demo stays smooth on Intel iGPUs.
 
 ## Submission checklist (deadline: 15 Dec 2026, 12:00 PM)
 
@@ -134,12 +171,14 @@ Per the problem statement, submit **before the deadline**:
    `https://<user>.github.io/<repo>/`. (Netlify/Vercel “drop folder” also works.)
    Record the URL here: _TO FILL AFTER DEPLOY_
 2. **GitHub repo link** — _TO FILL AFTER PUSH_
-3. **Demo video** — a ready-made autopilot recording is in `docs/demo.mp4`.
-   For the final submission, re-record on the Intel Windows PC (Win+G Game Bar
-   or OBS), ideally portrait 720×960 to mirror the reference: menu → canal run
-   (ramps, train, bridge, tunnel) → storm surge with the AI panel open (`H`) →
-   farm (tractor, chickens) → press the **Benchmark AI** button on camera. The
-   `?demo=1` autopilot makes hands-free recording easy.
+3. **Demo video** — a ready-made autopilot recording is in `docs/demo.mp4`
+   (canal → metro → fab → finish-gate win). For the final submission,
+   re-record on the Intel Windows PC (Win+G Game Bar or OBS), ideally portrait
+   720×960 to mirror the reference: menu → canal run (ramps, train, bridge,
+   tunnel) → storm surge with the AI co-pilot open (`H`) → farm (tractor,
+   chickens) → Intel Metro (monorail, drone) → Chip Fab → cross the finish
+   gate → press the **Benchmark AI** button on camera. The `?demo=1`
+   autopilot makes hands-free recording easy.
 4. Team ≤ 4, registered via the WhatsApp-group link.
 
 > ⚠️ Platform rule: development/testing/final demo must be on **Intel-powered
@@ -153,7 +192,8 @@ Per the problem statement, submit **before the deadline**:
 - `src/main.js` — Three.js world, gameplay, input, audio (WebAudio synth)
 - `src/ai.js` — drainage simulator, MLP inference, boids, benchmark
 - `src/model.js` / `model.json` — trained weights (generated, see `tools/train_model.py`)
-- `vendor/three.module.js` — Three.js r160 (vendored for offline/live-link use)
+- `vendor/three.module.js` + `vendor/addons/` — Three.js r160 + post-processing
+  addons (vendored for offline/live-link use, loaded via import map)
 - `tests/`, `tools/` — unit tests, training, benchmarks, OpenVINO export
 
 All art is procedural/low-poly generated in code (canvas textures for brick,

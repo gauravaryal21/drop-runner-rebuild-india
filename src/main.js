@@ -6,7 +6,12 @@
 // guide a sensor droplet through flooded canals and drought farms.
 // A trained on-device MLP (src/ai.js, Intel CPU inference) predicts
 // per-lane flood risk and adapts difficulty to the player in real time.
-import * as THREE from '../vendor/three.module.js';
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CityAI, FEATURE_NAMES, flockStep } from './ai.js';
 
 const $ = (id) => document.getElementById(id);
@@ -23,6 +28,13 @@ const SEG = 14;                 // metres per spawned row
 const VIEW_Z = -128;            // spawn distance ahead
 const LANES = [-2.1, 0, 2.1];
 const BIOME_LEN = 550;          // metres per biome stretch
+const WIN_DIST = BIOME_LEN * 4; // cross the Intel City Gate at 2200 m to win
+const BIOME_META = [
+  { name: '🌸 Canal City', sky: 0x8ecfee, ground: 0x7fae7a },
+  { name: '🍂 Harvest Farm', sky: 0x9fd4ef, ground: 0xd97c1e },
+  { name: '🌆 Intel Metro', sky: 0xaedcf7, ground: 0x5a6a78 },
+  { name: '🏭 Chip Fab', sky: 0x21455e, ground: 0x16222e },
+];
 const demoMode = params.has('demo') || params.get('autostart') === 'demo';
 
 // ---------------------------------------------------------------- state
@@ -33,12 +45,16 @@ const S = {
   invulnUntil: -1, crashSlowUntil: -1, squashT: 0, shake: 0,
   rain: 0, rainTarget: 0, stormTimer: 18, stormEnd: 0,
   nextRowDist: 0, lastObstacleDist: -999, lastRampDist: -999,
-  nextTrainAt: 420, nextTractorAt: 300, nextFlockAt: 260,
+  nextTrainAt: 420, nextTractorAt: 300, nextFlockAt: 260, nextMonorailAt: 1250,
   aiTimer: 0, hudTimer: 0, fps: 60,
   events: { crash: [], collect: [], near: [] },
   garbageLevel: [0.1, 0.05, 0.15],
   assist: false, rampHintShown: false,
   overShown: false,
+  combo: 0, comboUntil: 0, bestCombo: 0, level: 1,
+  shield: false, magnetUntil: 0,
+  finished: false, finishSpawned: false, finishWarned: false, finalStormWarned: false, lastPowerDist: -999,
+  missionsDone: {}, lastZone: -1, wonRollout: 0,
 };
 const ai = new CityAI();
 const opts = { assist: false, contrast: false, large: false, calm: false };
@@ -85,6 +101,8 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('scene').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -94,6 +112,25 @@ const camera = new THREE.PerspectiveCamera(64, 1, 0.1, 400);
 
 const hemi = new THREE.HemisphereLight(0xd8f1ff, 0xe8a35c, 1.05); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1d6, 1.7); sun.position.set(16, 28, 8); scene.add(sun);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -36; sun.shadow.camera.right = 36;
+sun.shadow.camera.top = 36; sun.shadow.camera.bottom = -36;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 95;
+sun.shadow.bias = -0.0006;
+scene.add(sun.target);
+
+// Bloom composer (glowing Intel core, lamps, billboards, fab lights).
+// Dynamic quality (below) disables it on weak GPUs so the demo never tanks.
+let composer = null, useBloom = true;
+try {
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.65, 0.82);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+} catch (e) { composer = null; useBloom = false; console.warn('Bloom unavailable, direct render', e); }
+let qualityLevel = 0, qualityTimer = 0, qualityToastShown = false;
 
 // static backdrop: distant hills + clouds (never moves)
 {
@@ -173,6 +210,109 @@ const rainTex = canvasTex(16, 64, (g, w, h) => {
   g.fillStyle = 'rgba(210,238,255,.9)';
   g.fillRect(6, 0, 3, h);
 });
+const softTex = canvasTex(64, 64, (g, w, h) => {
+  const rg = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.5, 'rgba(255,255,255,.45)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = rg; g.fillRect(0, 0, w, h);
+});
+function buildingTexMake(seed, litRatio) {
+  return canvasTex(128, 256, (g, w, h) => {
+    g.fillStyle = '#21384e'; g.fillRect(0, 0, w, h);
+    const r = mulberry32(seed);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 7; x++) {
+      const lit = r() < litRatio;
+      g.fillStyle = lit ? ['#9fdcff', '#ffe9a8', '#ffffff', '#7fe7d2'][(r() * 4) | 0] : '#31485e';
+      g.fillRect(6 + x * 17, 8 + y * 15, 12, 9);
+    }
+  });
+}
+function drawSwirl(g, cx, cy, s, color) {
+  g.strokeStyle = color; g.lineWidth = s * 0.16; g.lineCap = 'round';
+  for (let i = 0; i < 3; i++) {
+    g.beginPath();
+    g.ellipse(cx, cy, s * (0.55 + i * 0.28), s * (0.30 + i * 0.16), -0.5 + i * 0.3, 0.4 + i, 4.4 + i * 0.7);
+    g.stroke();
+  }
+}
+function adTexMake(title, sub, bg, fg) {
+  return canvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    drawSwirl(g, 86, 128, 62, fg);
+    g.fillStyle = fg; g.textAlign = 'left';
+    g.font = '900 italic 64px Arial, sans-serif'; g.fillText(title, 185, 118);
+    g.font = '700 34px Arial, sans-serif'; g.globalAlpha = 0.92; g.fillText(sub, 188, 172); g.globalAlpha = 1;
+    g.font = 'italic 700 30px Arial, sans-serif'; g.fillText('intel', 30, 232);
+  });
+}
+const circuitTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#0c1a26'; g.fillRect(0, 0, w, h);
+  const r = mulberry32(23);
+  g.strokeStyle = '#1fb6cc'; g.lineWidth = 3;
+  for (let i = 0; i < 26; i++) {
+    let x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y);
+    for (let s = 0; s < 4; s++) { if (r() < 0.5) x += (r() - 0.5) * 90; else y += (r() - 0.5) * 90; g.lineTo(x, y); }
+    g.stroke();
+    g.fillStyle = '#ffd23e'; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill();
+  }
+}, [7, 4]);
+const asphaltTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#39434f'; g.fillRect(0, 0, w, h);
+  const r = mulberry32(31);
+  for (let i = 0; i < 1800; i++) { g.fillStyle = r() < 0.5 ? '#333e49' : '#434f5c'; g.fillRect(r() * w, r() * h, 2, 2); }
+}, [3, 5]);
+const pcbTopTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#14663f'; g.fillRect(0, 0, w, h);
+  const r = mulberry32(41);
+  g.strokeStyle = '#2fae6d'; g.lineWidth = 4;
+  for (let i = 0; i < 18; i++) {
+    let x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y);
+    for (let s = 0; s < 3; s++) { if (r() < 0.5) x += (r() - 0.5) * 110; else y += (r() - 0.5) * 110; g.lineTo(x, y); }
+    g.stroke(); g.fillStyle = '#e8c85a'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill();
+  }
+});
+const pcbSideTex = canvasTex(256, 32, (g, w, h) => {
+  g.fillStyle = '#0d4a2c'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#e8c85a';
+  for (let x = 6; x < w; x += 14) g.fillRect(x, 6, 7, 20);
+}, [4, 1]);
+const dieTopTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#0a2c5e'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#2d7fd0'; g.lineWidth = 6; g.strokeRect(10, 10, w - 20, h - 20);
+  drawSwirl(g, 128, 104, 74, '#56c8ff');
+  g.fillStyle = '#ffffff'; g.textAlign = 'center';
+  g.font = '900 italic 54px Arial, sans-serif'; g.fillText('intel', 128, 206);
+  g.font = '700 25px Arial, sans-serif'; g.fillStyle = '#9fdcff'; g.fillText('C O R E', 128, 236);
+});
+const crateTex = canvasTex(128, 128, (g, w, h) => {
+  g.fillStyle = '#22303e'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#22d3ee'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
+  g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.font = '900 italic 34px Arial'; g.fillText('intel', 64, 62);
+  g.font = '700 17px Arial'; g.fillStyle = '#9fdcff'; g.fillText('▲▲ THIS WAY UP', 64, 92);
+});
+const rackTex = canvasTex(128, 256, (g, w, h) => {
+  g.fillStyle = '#131e29'; g.fillRect(0, 0, w, h);
+  const r = mulberry32(53);
+  for (let y = 8; y < h - 8; y += 14) {
+    g.fillStyle = '#1e2f40'; g.fillRect(6, y, w - 12, 10);
+    for (let x = 12; x < w - 12; x += 12) {
+      if (r() < 0.72) { g.fillStyle = ['#2dffb0', '#22d3ee', '#ffc53d'][(r() * 3) | 0]; g.fillRect(x, y + 3, 5, 5); }
+    }
+  }
+});
+const metroTrainTex = canvasTex(512, 128, (g, w, h) => {
+  g.fillStyle = '#eef3f7'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#0068b5'; g.fillRect(0, 78, w, 22);
+  g.fillStyle = '#ffffff'; g.font = '900 italic 30px Arial'; g.fillText('intel metro', 18, 66);
+  g.fillStyle = '#20313c';
+  for (let x = 16; x < w - 30; x += 42) g.fillRect(x, 18, 30, 34);
+});
+const ringGlowTex = canvasTex(128, 128, (g) => {
+  g.clearRect(0, 0, 128, 128);
+  for (const [r, a, lw] of [[44, 0.25, 18], [44, 0.55, 8], [44, 1, 3]]) {
+    g.strokeStyle = `rgba(80,220,255,${a})`; g.lineWidth = lw;
+    g.beginPath(); g.arc(64, 64, r, 0, 7); g.stroke();
+  }
+});
 
 // ---------------------------------------------------------------- materials & geometry
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0.0, ...o });
@@ -220,7 +360,44 @@ const M = {
   splashRing: new THREE.MeshBasicMaterial({ color: 0x39b6ff, transparent: true, opacity: 0.85 }),
   shadow: new THREE.MeshBasicMaterial({ color: 0x0a1c28, transparent: true, opacity: 0.32 }),
   tunnelBand: std(0x64b9e2, { roughness: 0.4, transparent: true, opacity: 0.72, side: THREE.DoubleSide }),
+  // --- Intel Metro / Chip Fab palette ---
+  asphalt: std(0xffffff, { map: asphaltTex, roughness: 0.95 }),
+  sidewalk: std(0x9aa7b1, { roughness: 0.9 }),
+  circuitFloor: std(0xffffff, { map: circuitTex, roughness: 0.35, metalness: 0.45, emissive: 0x1fb6cc, emissiveMap: circuitTex, emissiveIntensity: 0.5 }),
+  conveyor: std(0x5a6875, { roughness: 0.35, metalness: 0.7 }),
+  coolant: std(0x14b8a6, { roughness: 0.15, transparent: true, opacity: 0.85, emissive: 0x0a6b60, emissiveIntensity: 0.7 }),
+  neonCyan: std(0x083344, { emissive: 0x22d3ee, emissiveIntensity: 2.2, roughness: 0.4 }),
+  neonPink: std(0x33081c, { emissive: 0xff4fa3, emissiveIntensity: 2.0, roughness: 0.4 }),
+  neonAmber: std(0x332108, { emissive: 0xffb020, emissiveIntensity: 2.0, roughness: 0.4 }),
+  laserRed: std(0x330606, { emissive: 0xff2222, emissiveIntensity: 2.6, roughness: 0.4 }),
+  silver: std(0xb9c8d4, { roughness: 0.28, metalness: 0.85 }),
+  darkMetal: std(0x2a3542, { roughness: 0.45, metalness: 0.6 }),
+  wafer: std(0xcfe0ee, { roughness: 0.2, metalness: 0.9 }),
+  rackFront: std(0xffffff, { map: rackTex, emissive: 0xffffff, emissiveMap: rackTex, emissiveIntensity: 0.85, roughness: 0.6 }),
+  metroTrainSide: std(0xffffff, { map: metroTrainTex, roughness: 0.35, metalness: 0.3 }),
+  monorailBeam: std(0x8b98a5, { roughness: 0.6, metalness: 0.4 }),
+  chipGold: std(0xd8a83a, { roughness: 0.32, metalness: 0.9 }),
+  chipPCBTop: std(0xffffff, { map: pcbTopTex, roughness: 0.55 }),
+  chipPCBSide: std(0xffffff, { map: pcbSideTex, roughness: 0.55 }),
+  chipDieTop: std(0xffffff, { map: dieTopTex, emissive: 0x3d9be0, emissiveMap: dieTopTex, emissiveIntensity: 0.32, roughness: 0.3, metalness: 0.5 }),
+  chipDieSide: std(0x7fb2dd, { roughness: 0.3, metalness: 0.8 }),
+  crate: std(0xffffff, { map: crateTex, roughness: 0.7 }),
+  crateFab: std(0x1d3a4a, { roughness: 0.5, metalness: 0.4 }),
+  sunflowerHead: std(0xffc61a, { flatShading: true, roughness: 0.8 }),
+  leafGreen: std(0x4d9c3f, { flatShading: true }),
+  holoBlue: new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
 };
+M.buildings = [11, 29, 47].map((seed) => {
+  const t = buildingTexMake(seed, 0.55);
+  return std(0xffffff, { map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.5, roughness: 0.4, metalness: 0.3 });
+});
+M.ads = [
+  adTexMake('CORE ULTRA', 'AI PCs · ON-DEVICE', '#0068b5', '#ffffff'),
+  adTexMake('AI PC', 'NO CLOUD NEEDED', '#ffffff', '#0068b5'),
+  adTexMake('GAME FOR GOOD', '2026 · REBUILD INDIA', '#ff9f2e', '#231300'),
+  adTexMake('intel EVO', 'FAST · COOL · QUIET', '#0b2a4a', '#7fe7ff'),
+  adTexMake('POWERED BY', 'intel CORE INSIDE', '#101c26', '#ffffff'),
+].map((t) => { const m = new THREE.MeshBasicMaterial({ map: t }); m.color.setScalar(1.35); return m; });
 const hazardMats = [M.garbage, M.garbageBag, M.barrier, M.cone, M.flood];
 
 const G = {
@@ -238,6 +415,8 @@ const G = {
 function put(parent, geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx, ry, rz);
+  m.castShadow = geo !== G.plane && geo !== G.disc;
+  m.receiveShadow = true;
   parent.add(m); return m;
 }
 const box = (p, mat, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => put(p, G.box, mat, x, y, z, w, h, d, rx, ry, rz);
@@ -379,9 +558,9 @@ function makeBarrier(parent) {
   box(g, M.barrier, 2.5, 0.3, 0.14, 0, 0.28, 0);
   return g;
 }
-function makeFlood(parent) {
+function makeFlood(parent, mat = M.flood) {
   const g = new THREE.Group(); parent.add(g);
-  const m = plane(g, M.flood, 2.5, 3.4, 0, 0.06, 0);
+  const m = plane(g, mat, 2.5, 3.4, 0, 0.06, 0);
   m.rotation.z = 0.06;
   animators.push({ obj: m, fn: (t) => { m.scale.y = 3.4 + Math.sin(t * 3.2) * 0.12; } });
   return g;
@@ -399,9 +578,11 @@ function makeTractor(parent) {
   }
   return g;
 }
-function makeTrain() {
+function makeTrain(metro = false) {
   const g = new THREE.Group();
-  const sideMats = [M.trainSide, M.trainSide, M.trainRoof, M.tractorDark, M.trainFront, M.trainFront];
+  const sideMats = metro
+    ? [M.metroTrainSide, M.metroTrainSide, M.white, M.tractorDark, M.silver, M.silver]
+    : [M.trainSide, M.trainSide, M.trainRoof, M.tractorDark, M.trainFront, M.trainFront];
   for (let i = 0; i < 4; i++) {
     const car = new THREE.Group(); car.position.z = -i * 10.2; g.add(car);
     const body = new THREE.Mesh(new THREE.BoxGeometry(2.7, 2.5, 9.4), sideMats);
@@ -424,11 +605,201 @@ function makeChicken(parent) {
   return g;
 }
 
+// ---------------------------------------------------------------- metro / fab builders
+function makeBuilding(parent, x, z, side, r) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; parent.add(g);
+  const w = 5 + r() * 3, h = 9 + r() * 15, d = 4.5 + r() * 2;
+  const mat = M.buildings[(r() * M.buildings.length) | 0];
+  box(g, mat, w, h, d, 0, h / 2, 0);
+  box(g, M.darkMetal, w * 0.4, 1.2, d * 0.4, (r() - 0.5) * w * 0.4, h + 0.6, 0);
+  if (r() < 0.5) put(g, G.cyl, M.lampPost, (r() - 0.5) * w * 0.5, h + 2.2, 0, 0.12, 3, 0.12);
+  // glowing Intel advert billboard on the track-facing facade
+  if (r() < 0.72) {
+    const ad = M.ads[(r() * M.ads.length) | 0];
+    box(g, M.darkMetal, w * 0.86, h * 0.3, 0.18, 0, h * 0.68, d / 2 + 0.12);
+    put(g, G.plane, ad, 0, h * 0.68, d / 2 + 0.23, w * 0.8, h * 0.26, 1);
+    box(g, M.neonCyan, w * 0.86, 0.12, 0.1, 0, h * 0.68 - h * 0.16, d / 2 + 0.2);
+  }
+  return g;
+}
+function makeMonorailBeam(parent, z) {
+  for (const sx of [-1, 1]) put(parent, G.cyl, M.monorailBeam, sx * 5.4, 3.5, z, 0.7, 7, 0.7);
+  box(parent, M.monorailBeam, 12.4, 0.7, 1.3, 0, 7.1, z);
+  box(parent, M.darkMetal, 12.4, 0.25, 0.5, 0, 7.55, z);
+  box(parent, M.neonCyan, 12.4, 0.1, 0.14, 0, 6.72, z + 0.68);
+  box(parent, M.neonCyan, 12.4, 0.1, 0.14, 0, 6.72, z - 0.68);
+}
+function makeServerRack(parent, x, z, side) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; parent.add(g);
+  box(g, M.darkMetal, 2.4, 3.6, 1.1, 0, 1.8, 0);
+  put(g, G.plane, M.rackFront, 0, 1.8, 0.57, 2.2, 3.4, 1);
+  box(g, M.neonCyan, 2.4, 0.1, 0.1, 0, 3.65, 0.5);
+  return g;
+}
+function makeRobotArm(parent, x, z, side, r) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
+  put(g, G.cyl, M.darkMetal, 0, 0.5, 0, 1.5, 1.0, 1.5);
+  box(g, M.tractorBody, 0.9, 1.3, 0.9, 0, 1.5, 0);
+  const pivot = new THREE.Group(); pivot.position.set(0, 2.2, 0); g.add(pivot);
+  box(pivot, M.tractorBody, 0.55, 2.3, 0.55, 0, 1.0, 0);
+  const elbow = new THREE.Group(); elbow.position.set(0, 2.1, 0); elbow.rotation.z = side * 0.9; pivot.add(elbow);
+  box(elbow, M.darkMetal, 0.42, 1.7, 0.42, 0, 0.8, 0);
+  box(elbow, M.neonCyan, 0.3, 0.3, 0.3, 0, 1.7, 0);
+  const seed = r() * 9;
+  animators.push({ obj: pivot, fn: (t) => { pivot.rotation.y = Math.sin(t * 0.8 + seed) * 0.85; elbow.rotation.z = side * (0.65 + Math.sin(t * 1.3 + seed) * 0.3); } });
+  return g;
+}
+function makeGiantChip(parent, x, z, side) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = side * 0.3; parent.add(g);
+  put(g, G.cyl, M.darkMetal, 0, 0.6, 0, 3.4, 1.2, 3.4);
+  const mats = [M.chipPCBSide, M.chipPCBSide, M.chipPCBTop, M.darkMetal, M.chipPCBSide, M.chipPCBSide];
+  const pcb = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.5, 3.4), mats); pcb.position.y = 3.1; pcb.castShadow = true; g.add(pcb);
+  const dieMats = [M.chipDieSide, M.chipDieSide, M.chipDieTop, M.chipDieSide, M.chipDieSide, M.chipDieSide];
+  const die = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.55, 2.0), dieMats); die.position.y = 3.6; die.castShadow = true; g.add(die);
+  const spin = new THREE.Group(); spin.position.y = 3.35; g.add(spin);
+  animators.push({ obj: spin, fn: (t, dt) => { spin.rotation.y += dt * 0.5; } });
+  return g;
+}
+function makeWaferStack(parent, x, z, r) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
+  for (let i = 0; i < 4; i++)
+    put(g, G.cyl, M.wafer, (r() - 0.5) * 0.15, 0.18 + i * 0.14, (r() - 0.5) * 0.15, 1.5, 0.1, 1.5);
+  return g;
+}
+function makeLanternString(parent, z) {
+  for (const sx of [-1, 1]) { put(parent, G.cyl, M.woodDark, sx * 4.9, 1.7, z, 0.16, 3.4, 0.16); }
+  for (let i = 0; i <= 10; i++) {
+    const x = -4.9 + i * 0.98, y = 3.3 - Math.sin((i / 10) * Math.PI) * 0.6;
+    put(parent, G.ball, i % 2 ? M.lampGlow : M.pinkB, x, y, z, 0.34, 0.4, 0.34);
+  }
+}
+function makeSunflower(parent, x, z, side, r) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
+  put(g, G.cyl, M.leafGreen, 0, 0.9, 0, 0.09, 1.8, 0.09);
+  const head = put(g, G.cyl, M.sunflowerHead, side * -0.12, 1.95, 0, 0.62, 0.14, 0.62, 0, 0, Math.PI / 2.6);
+  head.rotation.x = 0.4;
+  put(g, G.cyl, M.woodDark, side * -0.2, 2.0, 0, 0.34, 0.18, 0.34, 0, 0, Math.PI / 2.6);
+  return g;
+}
+function makeCrateStack(parent, fab) {
+  const g = new THREE.Group(); parent.add(g);
+  box(g, fab ? M.crateFab : M.crate, 1.7, 1.1, 1.4, -0.45, 0.55, 0, 0, 0.15);
+  box(g, fab ? M.crate : M.crateFab, 1.5, 1.0, 1.3, 0.7, 0.5, 0.25, 0, -0.3);
+  box(g, fab ? M.crate : M.crate, 1.3, 0.95, 1.15, 0.05, 1.55, -0.1, 0, 0.45);
+  if (fab) box(g, M.neonCyan, 1.34, 0.09, 1.18, 0.05, 2.05, -0.1, 0, 0.45);
+  return g;
+}
+function makeLaserBarrier(parent) {
+  const g = new THREE.Group(); parent.add(g);
+  for (const sx of [-1, 1]) {
+    box(g, M.darkMetal, 0.34, 1.15, 0.34, sx * 1.15, 0.57, 0);
+    put(g, G.ball, M.laserRed, sx * 1.15, 1.22, 0, 0.3, 0.3, 0.3);
+  }
+  put(g, G.cyl, M.laserRed, 0, 0.92, 0, 0.09, 2.3, 0.09, 0, 0, Math.PI / 2);
+  put(g, G.cyl, M.laserRed, 0, 0.5, 0, 0.09, 2.3, 0.09, 0, 0, Math.PI / 2);
+  const sheet = put(g, G.plane, new THREE.MeshBasicMaterial({ color: 0xff3333, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }), 0, 0.71, 0, 2.3, 0.85, 1);
+  sheet.castShadow = false;
+  return g;
+}
+function makeHayStackObstacle(parent) {
+  const g = new THREE.Group(); parent.add(g);
+  put(g, G.cyl, M.hay, -0.75, 0.7, 0, 1.4, 1.2, 1.4, 0, 0, Math.PI / 2);
+  put(g, G.cyl, M.hay, 0.75, 0.7, 0.1, 1.4, 1.2, 1.4, 0, 0, Math.PI / 2);
+  put(g, G.cyl, M.hay, 0, 1.85, 0, 1.3, 1.1, 1.3, 0, 0, Math.PI / 2);
+  return g;
+}
+function makeSweeperBot(parent) {
+  const g = new THREE.Group(); parent.add(g);
+  const body = new THREE.Mesh(new RoundedBoxGeometry(1.7, 0.8, 1.15, 2, 0.12), M.darkMetal);
+  body.position.y = 0.95; body.castShadow = true; g.add(body);
+  box(g, M.neonCyan, 1.5, 0.16, 0.1, 0, 1.05, 0.6);
+  put(g, G.ball, M.laserRed, 0, 1.5, 0, 0.42, 0.42, 0.42);
+  put(g, G.cyl, M.neonCyan, 0, 1.42, 0, 0.2, 0.25, 0.2);
+  for (const sx of [-1, 1]) box(g, M.tractorBody, 0.16, 0.5, 0.9, sx * 0.95, 0.8, 0);
+  const glow = put(g, G.disc, new THREE.MeshBasicMaterial({ color: 0x35d0ff, transparent: true, opacity: 0.5, depthWrite: false }), 0, 0.08, 0, 2.6, 2.6, 1);
+  glow.castShadow = false;
+  return g;
+}
+function makeDrone(parent) {
+  const g = new THREE.Group(); parent.add(g);
+  const body = new THREE.Mesh(new RoundedBoxGeometry(1.15, 0.42, 1.15, 2, 0.1), M.white);
+  body.position.y = 0; body.castShadow = true; g.add(body);
+  box(g, M.neonPink, 1.17, 0.12, 0.3, 0, 0.05, 0);
+  put(g, G.ball, M.laserRed, 0, -0.22, -0.4, 0.34, 0.34, 0.34);
+  const rotors = [];
+  for (const [rx, rz] of [[-0.75, -0.75], [0.75, -0.75], [-0.75, 0.75], [0.75, 0.75]]) {
+    box(g, M.darkMetal, 0.5, 0.1, 0.16, rx * 0.62, 0.16, rz * 0.62, 0, Math.atan2(rx, rz));
+    const rot = put(g, G.cyl, M.darkMetal, rx, 0.3, rz, 0.78, 0.05, 0.78);
+    rotors.push(rot);
+  }
+  animators.push({ obj: g, fn: (t, dt) => { for (const r of rotors) r.rotation.y += dt * 22; } });
+  return g;
+}
+function makePowerup(parent, kind) {
+  const g = new THREE.Group(); parent.add(g);
+  if (kind === 'shield') {
+    put(g, G.cyl6, M.neonCyan, 0, 0, 0, 0.85, 0.95, 0.85);
+    box(g, M.white, 0.52, 0.16, 0.1, 0, 0, 0.46);
+    box(g, M.white, 0.16, 0.52, 0.1, 0, 0, 0.46);
+  } else {
+    const arc = put(g, new THREE.TorusGeometry(0.44, 0.15, 8, 14, Math.PI), M.comb, 0, 0.05, 0);
+    arc.castShadow = true;
+    box(g, M.silver, 0.24, 0.3, 0.24, -0.44, -0.12, 0);
+    box(g, M.silver, 0.24, 0.3, 0.24, 0.44, -0.12, 0);
+  }
+  return g;
+}
+const finishTex = adTexMake('FINISH', 'INTEL CITY GATE · 2200m', '#0068b5', '#ffffff');
+function makeFinishGate(parent) {
+  const g = new THREE.Group(); parent.add(g);
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 6; i++)
+      box(g, i % 2 ? M.tractorDark : M.white, 0.95, 1.0, 0.95, sx * 4.7, 0.5 + i * 1.0, 0);
+    put(g, G.ball, M.neonAmber, sx * 4.7, 6.35, 0, 0.55, 0.55, 0.55);
+  }
+  box(g, M.darkMetal, 11.2, 0.8, 0.9, 0, 6.1, 0);
+  put(g, G.plane, new THREE.MeshBasicMaterial({ map: finishTex }), 0, 6.1, 0.48, 9.6, 1.9, 1);
+  put(g, G.plane, new THREE.MeshBasicMaterial({ map: finishTex }), 0, 6.1, -0.48, 9.6, 1.9, 1, 0, Math.PI, 0);
+  for (let i = 0; i <= 12; i++) {
+    const x = -4.4 + i * 0.73, y = 5.55 - Math.sin((i / 12) * Math.PI) * 0.4;
+    put(g, G.ball, [M.neonCyan, M.neonPink, M.neonAmber][i % 3], x, y, 0, 0.3, 0.36, 0.3);
+  }
+  return g;
+}
+
 // ---------------------------------------------------------------- player
 const playerG = new THREE.Group(); scene.add(playerG);
-const ballMesh = put(playerG, G.ball, M.ballBody, 0, 0, 0, 0.84, 0.84, 0.84);
-put(ballMesh, G.ball, M.droplet, 0, 0.28, 0.28, 0.34, 0.4, 0.3);
-const playerRing = disc(scene, M.splashRing, 0.62, 0, 0.04, 0);
+// Chip — a heroic hovering Intel Core: PCB substrate, gold pins, glowing die.
+const chipInner = new THREE.Group(); playerG.add(chipInner);
+{
+  const pcbMats = [M.chipPCBSide, M.chipPCBSide, M.chipPCBTop, M.chipPCBSide, M.chipPCBSide, M.chipPCBSide];
+  const pcb = new THREE.Mesh(new RoundedBoxGeometry(1.12, 0.2, 1.12, 2, 0.05), pcbMats);
+  pcb.castShadow = true; chipInner.add(pcb);
+  const dieMats = [M.chipDieSide, M.chipDieSide, M.chipDieTop, M.chipDieSide, M.chipDieSide, M.chipDieSide];
+  const die = new THREE.Mesh(new RoundedBoxGeometry(0.72, 0.22, 0.72, 2, 0.04), dieMats);
+  die.position.y = 0.2; die.castShadow = true; chipInner.add(die);
+  // gold pin rows on the underside edges
+  for (const sx of [-1, 1]) for (let i = 0; i < 7; i++)
+    box(chipInner, M.chipGold, 0.09, 0.12, 0.09, sx * 0.62, -0.08, -0.45 + i * 0.15);
+  // rear tail-lights (facing the camera) + front headlights
+  box(chipInner, M.laserRed, 0.22, 0.1, 0.06, -0.32, 0.02, 0.58);
+  box(chipInner, M.laserRed, 0.22, 0.1, 0.06, 0.32, 0.02, 0.58);
+  box(chipInner, M.lampGlow, 0.22, 0.1, 0.06, -0.32, 0.02, -0.58);
+  box(chipInner, M.lampGlow, 0.22, 0.1, 0.06, 0.32, 0.02, -0.58);
+  // side fins with neon tips
+  for (const sx of [-1, 1]) {
+    box(chipInner, M.chipDieSide, 0.3, 0.07, 0.55, sx * 0.72, 0.08, 0.1, 0, 0, sx * -0.18);
+    put(chipInner, G.ball, M.neonCyan, sx * 0.88, 0.13, 0.1, 0.16, 0.16, 0.16);
+  }
+}
+const thruster = put(chipInner, G.cone, M.neonCyan, 0, -0.32, 0, 0.5, 0.55, 0.5, Math.PI);
+thruster.castShadow = false;
+const shieldBubble = put(playerG, G.ball, new THREE.MeshBasicMaterial({ color: 0x4fd8ff, transparent: true, opacity: 0.18, depthWrite: false }), 0, 0.05, 0, 1.7, 1.45, 1.7);
+shieldBubble.visible = false; shieldBubble.castShadow = false;
+const playerLight = new THREE.PointLight(0x55ccff, 3, 7, 1.8); playerLight.position.set(0, 0.15, 0.4); playerG.add(playerLight);
+const ringMat = new THREE.MeshBasicMaterial({ map: ringGlowTex, transparent: true, depthWrite: false, opacity: 0.95 });
+const playerRing = put(scene, G.plane, ringMat, 0, 0.05, 0, 2.3, 2.3, 1);
+playerRing.castShadow = false; playerRing.receiveShadow = false;
 const playerShadow = disc(scene, M.shadow, 0.5, 0, 0.03, 0);
 
 // ---------------------------------------------------------------- rain
@@ -446,6 +817,22 @@ const rainPts = new THREE.Points(rainGeo, new THREE.PointsMaterial({
   color: 0xbfe3ff, size: 0.34, map: rainTex, transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: true,
 }));
 scene.add(rainPts);
+
+// Ambient drifting particles (petals / leaves / metro sparkles / fab dust)
+const AMB_N = 260;
+const ambGeo = new THREE.BufferGeometry();
+const ambPos = new Float32Array(AMB_N * 3);
+{
+  const r = mulberry32(97);
+  for (let i = 0; i < AMB_N; i++) {
+    ambPos[i * 3] = (r() - 0.5) * 30; ambPos[i * 3 + 1] = r() * 10 + 0.3; ambPos[i * 3 + 2] = -r() * 50 + 5;
+  }
+}
+ambGeo.setAttribute('position', new THREE.BufferAttribute(ambPos, 3));
+const ambMat = new THREE.PointsMaterial({ color: 0xffb7d5, size: 0.17, map: softTex, transparent: true, opacity: 0.55, depthWrite: false });
+const ambPts = new THREE.Points(ambGeo, ambMat);
+scene.add(ambPts);
+const AMB_COLORS = [new THREE.Color(0xffb7d5), new THREE.Color(0xffc07a), new THREE.Color(0x9fe8ff), new THREE.Color(0x7fffe0)];
 
 // ---------------------------------------------------------------- particles
 const particles = [];
@@ -490,7 +877,7 @@ function clearWorld() {
   animators.length = 0; windmillBlades.length = 0;
 }
 
-function biomeAt(dist) { return Math.floor(dist / BIOME_LEN) % 2; } // 0 canal, 1 farm
+function biomeAt(dist) { return Math.floor(dist / BIOME_LEN) % 4; } // 0 canal, 1 farm, 2 metro, 3 fab
 
 function buildRowDecor(g, biome, rowIndex, r, zLocal) {
   if (biome === 0) {
@@ -517,6 +904,8 @@ function buildRowDecor(g, biome, rowIndex, r, zLocal) {
         box(g, M.woodDark, 0.16, 0.9, 0.16, px, 4.05, zLocal + pz);
       for (const sx of [-1, 1]) box(g, M.stoneWall, 1.4, 3.4, 1.9, sx * 5.1, 1.7, zLocal);
     }
+    // festival lantern strings across the canal every ~9 rows
+    if (rowIndex % 9 === 4) makeLanternString(g, zLocal);
     // aqueduct tunnel stretch every ~18 rows: pale-blue arch ribs over the
     // deeper channel, echoing the half-pipe tunnel in the reference video.
     if (rowIndex % 18 >= 15) {
@@ -525,7 +914,7 @@ function buildRowDecor(g, biome, rowIndex, r, zLocal) {
         put(g, G.torusHalf, M.tunnelBand, 0, 0.1, zLocal - SEG / 2 + 1.5 + i * 2.9);
       }
     }
-  } else {
+  } else if (biome === 1) {
     // autumn farm row: orange wheat, dirt path, barns, windmills, sheep pens
     plane(g, M.farmGround, 46, SEG, 0, 0.0, zLocal);
     plane(g, M.farmPath, 5.4, SEG, 0, 0.03, zLocal);
@@ -535,6 +924,7 @@ function buildRowDecor(g, biome, rowIndex, r, zLocal) {
       if (r() < 0.45) makeFence(g, sx * 4.4, zLocal + (r() - 0.5) * 4, 3.5 + r() * 3);
       if (r() < 0.25) makeHay(g, sx * (5.5 + r() * 3), zLocal + (r() - 0.5) * 8, r);
       if (r() < 0.16) makePumpkin(g, sx * (3.8 + r() * 2), zLocal + (r() - 0.5) * 8, r);
+      if (r() < 0.4) makeSunflower(g, sx * (3.6 + r() * 1.2), zLocal + (r() - 0.5) * 9, sx, r);
     }
     if (rowIndex % 13 === 5) makeBarn(g, rowIndex % 26 < 13 ? -11 : 11, zLocal, rowIndex % 26 < 13 ? -1 : 1);
     else if (rowIndex % 17 === 8) makeWindmill(g, rowIndex % 34 < 17 ? -8.5 : 8.5, zLocal, rowIndex % 34 < 17 ? -1 : 1);
@@ -553,6 +943,56 @@ function buildRowDecor(g, biome, rowIndex, r, zLocal) {
       box(g, M.woodDark, 10.4, 0.7, 0.7, 0, 4.4, zLocal);
       makePumpkin(g, -4.6, zLocal + 0.8, r); makePumpkin(g, 4.6, zLocal + 0.8, r);
     }
+  } else if (biome === 2) {
+    // ---- Intel Metro: neon avenue, glass towers with Intel adverts, monorail ----
+    plane(g, M.asphalt, 48, SEG, 0, 0.0, zLocal);
+    plane(g, M.conveyor, 8.2, SEG, 0, 0.02, zLocal);
+    for (let i = 0; i < 4; i++) plane(g, M.white, 0.3, 1.7, 0, 0.045, zLocal - SEG / 2 + 1.8 + i * 3.5);
+    for (const sx of [-1, 1]) {
+      plane(g, M.white, 0.16, SEG, sx * 3.8, 0.04, zLocal);
+      box(g, M.sidewalk, 3.4, 0.16, SEG, sx * 5.9, 0.08, zLocal);
+      if (r() < 0.66) makeBuilding(g, sx * (11.5 + r() * 4.5), zLocal + (r() - 0.5) * 5, sx, r);
+      if (r() < 0.34) makeTree(g, sx * 5.6, zLocal + (r() - 0.5) * 8, [M.leafGreen, M.pinkA], 0.65);
+      if (r() < 0.4) {
+        put(g, G.cyl, M.darkMetal, sx * 4.6, 2.2, zLocal + (r() - 0.5) * 6, 0.14, 4.4, 0.14);
+        put(g, G.ball, M.neonCyan, sx * 4.6, 4.5, zLocal, 0.4, 0.4, 0.4);
+      }
+      if (r() < 0.2) { const c = makeCrateStack(g, false); c.position.set(sx * 5.2, 0.16, zLocal + (r() - 0.5) * 7); }
+    }
+    if (rowIndex % 4 === 1) makeMonorailBeam(g, zLocal);
+    if (rowIndex % 6 === 3) {
+      put(g, G.cyl, M.darkMetal, -4.4, 2.6, zLocal, 0.16, 5.2, 0.16);
+      box(g, M.darkMetal, 2.6, 0.2, 0.2, -3.4, 5.1, zLocal);
+      box(g, M.tractorDark, 0.55, 1.5, 0.4, -2.3, 4.3, zLocal);
+      put(g, G.ball, M.laserRed, -2.3, 4.75, zLocal + 0.24, 0.3, 0.3, 0.18);
+      put(g, G.ball, M.neonAmber, -2.3, 4.3, zLocal + 0.24, 0.3, 0.3, 0.18);
+      put(g, G.ball, M.sheep, -2.3, 3.85, zLocal + 0.24, 0.3, 0.3, 0.18);
+    }
+  } else {
+    // ---- Chip Fab: dusk cleanroom campus, circuit floor, racks, robot arms ----
+    plane(g, M.circuitFloor, 44, SEG, 0, 0.0, zLocal);
+    plane(g, M.conveyor, 6.6, SEG, 0, 0.03, zLocal);
+    for (let i = 0; i < 8; i++) box(g, M.darkMetal, 6.6, 0.05, 0.32, 0, 0.07, zLocal - SEG / 2 + 0.9 + i * 1.75);
+    for (const sx of [-1, 1]) {
+      box(g, M.neonCyan, 0.14, 0.12, SEG, sx * 3.5, 0.12, zLocal);
+      if (r() < 0.6) makeServerRack(g, sx * (6.4 + r() * 1.6), zLocal + (r() - 0.5) * 7, sx);
+      if (r() < 0.32) makeWaferStack(g, sx * (4.7 + r() * 1.2), zLocal + (r() - 0.5) * 8, r);
+      if (r() < 0.22) { const c = makeCrateStack(g, true); c.position.set(sx * 5.6, 0, zLocal + (r() - 0.5) * 7); }
+      if (r() < 0.3) makeTree(g, sx * (8 + r() * 3), zLocal + (r() - 0.5) * 8, [M.leafGreen], 0.7);
+    }
+    if (rowIndex % 6 === 2) makeRobotArm(g, rowIndex % 12 < 6 ? -5.6 : 5.6, zLocal, rowIndex % 12 < 6 ? -1 : 1, r);
+    if (rowIndex % 16 === 7) makeGiantChip(g, rowIndex % 32 < 16 ? -10.5 : 10.5, zLocal, rowIndex % 32 < 16 ? -1 : 1);
+    if (rowIndex % 3 === 0) {
+      for (const sx of [-1, 1]) put(g, G.cyl, M.darkMetal, sx * 6.6, 3.6, zLocal, 0.35, 7.2, 0.35);
+      box(g, M.darkMetal, 13.8, 0.4, 0.6, 0, 7.2, zLocal);
+      box(g, M.lampGlow, 9.5, 0.18, 0.4, 0, 6.95, zLocal);
+      box(g, M.neonCyan, 13.8, 0.09, 0.1, 0, 6.78, zLocal + 0.32);
+    }
+    if (rowIndex % 11 === 5) {
+      const ad = M.ads[(r() * M.ads.length) | 0];
+      box(g, M.darkMetal, 6.4, 2.9, 0.25, 0, 8.6, zLocal - 6.5);
+      put(g, G.plane, ad, 0, 8.6, zLocal - 6.34, 6.0, 2.5, 1);
+    }
   }
 }
 
@@ -560,8 +1000,9 @@ function spawnRow(rowDist) {
   const rowIndex = Math.round(rowDist / SEG);
   const r = mulberry32(rowIndex * 7919 + 104729);
   const z = -(rowDist - S.distance);
+  const biome = biomeAt(rowDist);
   const g = new THREE.Group(); g.position.z = z; scene.add(g);
-  buildRowDecor(g, biomeAt(rowDist), rowIndex, r, 0);
+  buildRowDecor(g, biome, rowIndex, r, 0);
   const ent = { obj: g, kind: 'row', x: 0, z, r: 0, passed: false, hit: false, rowDist };
   entities.push(ent);
 
@@ -602,15 +1043,27 @@ function spawnRow(rowDist) {
     }
     for (const bl of blocked) {
       const roll = r();
-      if (flood[bl] > 0.5 && roll < 0.72) {
-        addEntity(makeFlood(new THREE.Group()), 'flood', LANES[bl], z, { lane: bl, r: 1.25 });
+      if (biome === 2 && roll < 0.24) {
+        // Metro drone: flies at jump height — stay LOW to pass under it
+        addEntity(makeDrone(new THREE.Group()), 'drone', LANES[bl], z,
+          { lane: bl, r: 1.05, dir: r() < 0.5 ? -1 : 1, baseX: LANES[bl], seed: r() * 9, y: 1.35 });
+      } else if (biome === 3 && roll < 0.26) {
+        // Fab sweeper bot: patrols sideways across its lane
+        addEntity(makeSweeperBot(new THREE.Group()), 'sweeper', LANES[bl], z,
+          { lane: bl, r: 1.0, baseX: LANES[bl], seed: r() * 9 });
+      } else if (flood[bl] > 0.5 && roll < 0.72) {
+        addEntity(makeFlood(new THREE.Group(), biome === 3 ? M.coolant : M.flood), 'flood', LANES[bl], z, { lane: bl, r: 1.25 });
         S.garbageLevel[bl] = clamp(S.garbageLevel[bl] + 0.1, 0, 1);
       } else if (roll < 0.62) {
-        addEntity(makeGarbage(new THREE.Group()), 'garbage', LANES[bl], z, { lane: bl, r: 1.05 });
+        const maker = biome === 1 ? () => makeHayStackObstacle(new THREE.Group())
+          : biome >= 2 ? () => makeCrateStack(new THREE.Group(), biome === 3)
+          : () => makeGarbage(new THREE.Group());
+        addEntity(maker(), 'garbage', LANES[bl], z, { lane: bl, r: 1.05 });
         S.garbageLevel[bl] = clamp(S.garbageLevel[bl] + 0.3, 0, 1);
         ai.setGarbage(bl, S.garbageLevel[bl]);
       } else {
-        addEntity(makeBarrier(new THREE.Group()), 'barrier', LANES[bl], z, { lane: bl, r: 1.15 });
+        const maker = biome === 3 ? () => makeLaserBarrier(new THREE.Group()) : () => makeBarrier(new THREE.Group());
+        addEntity(maker(), 'barrier', LANES[bl], z, { lane: bl, r: 1.15 });
       }
     }
   }
@@ -623,6 +1076,14 @@ function spawnRow(rowDist) {
       addEntity(d.g, 'drop', LANES[lane], z - 3 + i * 2.2, { lane, r: 0.55, y: 0.95, core: d.core });
     }
   }
+  // --- powerups: shield core / magnet (rare, alternating) ---
+  if (!grace && r() < 0.07 && rowDist - S.lastPowerDist > 230) {
+    S.lastPowerDist = rowDist;
+    const kind = r() < 0.5 ? 'shield' : 'magnet';
+    const lane = (r() * 3) | 0;
+    const pu = makePowerup(new THREE.Group(), kind);
+    addEntity(pu, 'powerup', LANES[lane], z, { lane, r: 0.7, y: 1.05, power: kind, core: pu });
+  }
 }
 
 // ---------------------------------------------------------------- events: train / tractor / flock
@@ -633,12 +1094,28 @@ function spawnTrain() {
   e.obj.position.x = -7.4;
   if (S.mode === 'playing') showBanner('🚆 Embankment train passing on your left', 2200);
 }
+function spawnMonorail() {
+  const train = makeTrain(true);
+  train.position.set(0, 7.65, VIEW_Z - 40);
+  addEntity(train, 'monorail', 0, VIEW_Z - 40, { r: 0, selfSpeed: 24 });
+  if (S.mode === 'playing') showBanner('🚝 Intel Metro monorail overhead', 2000);
+}
 function spawnTractor() {
   const fromLeft = Math.random() < 0.5;
   const t = makeTractor(new THREE.Group());
   const e = addEntity(t, 'tractor', fromLeft ? -9.5 : 9.5, -72, { r: 1.7, dir: fromLeft ? 1 : -1, selfSpeed: 0 });
   e.obj.rotation.y = fromLeft ? Math.PI / 2 : -Math.PI / 2;
   if (S.mode === 'playing') showBanner('🚜 Tractor crossing ahead — time it!', 2400);
+}
+function spawnDrone() {
+  addEntity(makeDrone(new THREE.Group()), 'drone', -1.5, -55, { r: 1.05, dir: 1, baseX: -1.5, seed: 2, y: 1.35 });
+}
+function spawnSweeper() {
+  addEntity(makeSweeperBot(new THREE.Group()), 'sweeper', 0, -55, { r: 1.0, baseX: 0, seed: 1 });
+}
+function spawnPowerup(kind = 'shield') {
+  const pu = makePowerup(new THREE.Group(), kind);
+  addEntity(pu, 'powerup', 0, -32, { r: 0.7, y: 1.05, power: kind, core: pu });
 }
 function spawnFlock() {
   const n = 6 + ((Math.random() * 4) | 0);
@@ -729,7 +1206,7 @@ function autopilotSteer() {
   for (const e of entities) {
     if (e.z < -34 || e.z > 1) continue;
     if (e.kind === 'drop' && !e.hit && (!bestDrop || e.z > bestDrop.z)) bestDrop = e;
-    if ((e.kind === 'garbage' || e.kind === 'barrier' || e.kind === 'tractor') && !e.hit) {
+    if ((e.kind === 'garbage' || e.kind === 'barrier' || e.kind === 'tractor' || e.kind === 'sweeper' || e.kind === 'drone') && !e.hit) {
       if (!danger || e.z > danger.z) danger = e;
     }
     if (e.kind === 'ramp' && !e.used && e.z > -14) target = e.x;
@@ -810,9 +1287,13 @@ function resetRun() {
     invulnUntil: -1, crashSlowUntil: -1, shake: 0,
     rain: 0, rainTarget: 0, stormTimer: 16, stormEnd: 0,
     nextRowDist: 0, lastObstacleDist: -999, lastRampDist: -999,
-    nextTrainAt: 380, nextTractorAt: 240, nextFlockAt: 200,
+    nextTrainAt: 380, nextTractorAt: 240, nextFlockAt: 200, nextMonorailAt: 1250,
     aiTimer: 0, events: { crash: [], collect: [], near: [] },
     garbageLevel: [0.1, 0.05, 0.15], rampHintShown: false, overShown: false,
+    combo: 0, comboUntil: 0, bestCombo: 0, level: 1,
+    shield: false, magnetUntil: 0, lastPowerDist: -999,
+    finished: false, finishSpawned: false, finishWarned: false, finalStormWarned: false,
+    missionsDone: {}, lastZone: -1,
   });
   ai.reset();
   nextRowIndex = 0;
@@ -829,15 +1310,56 @@ function startGame() {
   $('menu').classList.add('hidden');
   $('pauseMenu').classList.add('hidden');
   $('overMenu').classList.add('hidden');
+  $('winMenu').classList.add('hidden');
   $('hud').classList.remove('hidden');
-  if (window.innerWidth > 900) $('aiPanel').classList.remove('hidden'); else $('aiPanel').classList.add('hidden');
-  showBanner('💧 Roll! Clean the drains, dodge the floods', 2600);
+  $('aiPanel').classList.add('hidden'); // co-pilot on demand (robot button / H) — game first
+  showBanner('💧 Hover! Clean the drains — 🏁 finish at 2200 m', 2600);
 }
 function toMenu() {
   S.mode = 'menu';
-  $('overMenu').classList.add('hidden'); $('pauseMenu').classList.add('hidden');
+  $('overMenu').classList.add('hidden'); $('pauseMenu').classList.add('hidden'); $('winMenu').classList.add('hidden');
   $('hud').classList.add('hidden'); $('menu').classList.remove('hidden');
   resetRun();
+}
+function statsHTML() {
+  const info = ai.modelInfo(), lat = ai.latencyStats();
+  const elapsed = `${Math.floor(S.time / 60)}:${String(Math.floor(S.time % 60)).padStart(2, '0')}`;
+  return [
+    [`${Math.floor(S.distance).toLocaleString()} m`, `${elapsed} elapsed · distance rolled`],
+    [S.score.toLocaleString(), 'points'],
+    [S.cleaned, '💧 drains cleaned'],
+    [`x${S.bestCombo}`, '🔥 best combo'],
+    [S.crashes, '💥 crashes'],
+    [`${lat.avgMs.toFixed(3)} ms`, `AI inference avg · ${info.decisions} decisions`],
+  ].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+}
+function rankFor() {
+  const v = S.score + S.resilience * 8 + S.bestCombo * 5;
+  return v >= 2800 ? 'S' : v >= 2000 ? 'A' : v >= 1200 ? 'B' : 'C';
+}
+function winRun() {
+  if (S.mode !== 'playing') return;
+  S.mode = 'won';
+  S.finished = true;
+  S.score += 500;
+  burst(S.px, 2, -2, 30, 5, 7);
+  SoundFX.tone(523, 0.18, 'sine', 0.18);
+  setTimeout(() => SoundFX.tone(659, 0.18, 'sine', 0.18), 130);
+  setTimeout(() => SoundFX.tone(784, 0.2, 'sine', 0.18), 260);
+  setTimeout(() => SoundFX.tone(1046, 0.35, 'sine', 0.2), 390);
+  showBanner('🏆 CITY SAVED — you crossed the Intel City Gate!', 3600);
+  setTimeout(() => {
+    if (S.mode !== 'won') return;
+    $('winRank').textContent = rankFor();
+    $('winStats').innerHTML = statsHTML();
+    $('winMenu').classList.remove('hidden');
+  }, 1500);
+}
+function continueEndless() {
+  $('winMenu').classList.add('hidden');
+  S.mode = 'playing';
+  S.rainTarget = 0; S.stormTimer = 14;
+  showBanner('∞ ENDLESS MODE — keep the streak alive!', 3000);
 }
 function gameOver() {
   if (S.mode !== 'playing') return;
@@ -847,19 +1369,12 @@ function gameOver() {
   setTimeout(() => {
     if (S.mode !== 'over' || S.overShown) return;
     S.overShown = true;
-    const info = ai.modelInfo(), lat = ai.latencyStats();
-    const elapsed = `${Math.floor(S.time / 60)}:${String(Math.floor(S.time % 60)).padStart(2, '0')}`;
-    $('overBlurb').textContent = S.distance > 900
-      ? 'The canal gates held longer than most. The city engineers salute you.'
-      : 'The drains won this time — the City AI has already logged what to fix.';
-    $('finalStats').innerHTML = [
-      [`${Math.floor(S.distance).toLocaleString()} m`, `${elapsed} elapsed · distance rolled`],
-      [S.score.toLocaleString(), 'points'],
-      [S.cleaned, '💧 drains cleaned'],
-      [S.crashes, '💥 crashes'],
-      [S.nearMisses, '😮 near misses'],
-      [`${lat.avgMs.toFixed(3)} ms`, `AI inference avg · ${info.decisions} decisions`],
-    ].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+    $('overBlurb').textContent = S.distance > 1700
+      ? 'So close to the Intel City Gate — Chip overheated in the final stretch. One more run!'
+      : S.distance > 900
+        ? 'The canal gates held longer than most. The city engineers salute you.'
+        : 'Chip overheated! The City AI has logged what to fix — fly again.';
+    $('finalStats').innerHTML = statsHTML();
     $('overMenu').classList.remove('hidden');
   }, 900);
 }
@@ -881,6 +1396,9 @@ for (const id of ['optAssist', 'optContrast', 'optLarge', 'optCalm'])
 
 $('btnStart').addEventListener('click', startGame);
 $('btnAgain').addEventListener('click', startGame);
+$('btnWinAgain').addEventListener('click', startGame);
+$('btnContinue').addEventListener('click', continueEndless);
+$('btnWinMenu').addEventListener('click', toMenu);
 $('btnResume').addEventListener('click', togglePause);
 $('btnRestart1').addEventListener('click', startGame);
 $('btnMenu1').addEventListener('click', toMenu);
@@ -915,18 +1433,78 @@ function pruneEvents() {
 }
 function rate(kind, scale) { return clamp(S.events[kind].length / scale, 0, 1); }
 
+const CRASH_MSGS = {
+  barrier: '💥 Barrier! Jump it — or dodge the lane',
+  drone: '🛸 Too high! Drones patrol jump height — stay grounded',
+  tractor: '🚜 Tractor! Time the crossing',
+};
 function crash(kind) {
   if (S.mode === 'menu' || demoMode) return;
   if (S.time < S.invulnUntil || S.mode !== 'playing') return;
   S.invulnUntil = S.time + 1.2;
+  if (S.shield) {
+    S.shield = false;
+    burst(S.px, 0.8, -0.5, 18, 3, 5);
+    SoundFX.tone(520, 0.25, 'triangle', 0.2);
+    showToast('🛡️ Shield absorbed the hit!');
+    spawnPopup('SHIELD SAVED YOU', 'gold');
+    return;
+  }
   S.crashSlowUntil = S.time + 1.6;
   S.crashes++; pushEvent('crash');
+  S.combo = 0;
   S.resilience = clamp(S.resilience - 12, 0, 100);
   S.shake = 0.5;
   burst(S.px, 0.7, -0.5, 14, 3, 4);
   SoundFX.crash();
-  showToast(kind === 'barrier' ? '💥 Barrier! Jump the striped boards' : '💥 Crash! Resilience −12');
+  showToast(CRASH_MSGS[kind] || '💥 Crash! Resilience −12');
+  spawnPopup('−12% RESILIENCE', 'bad');
   if (S.resilience <= 0) gameOver();
+}
+function comboMult() { return clamp(1 + Math.floor(S.combo / 5), 1, 5); }
+function scorePopupAt(x, y, z, text, cls = '') {
+  try {
+    const v = new THREE.Vector3(x, y, z).project(camera);
+    if (v.z > 1) return;
+    spawnPopup(text, cls, (v.x * 0.5 + 0.5) * innerWidth, (-v.y * 0.5 + 0.5) * innerHeight);
+  } catch (e) { /* projection is decorative */ }
+}
+function spawnPopup(text, cls = '', px = null, py = null) {
+  if (S.mode === 'menu') return;
+  const box = $('popups');
+  if (!box || box.children.length > 14) return;
+  const el = document.createElement('div');
+  el.className = 'pop ' + cls; el.textContent = text;
+  el.style.left = (px ?? innerWidth / 2) + 'px';
+  el.style.top = (py ?? innerHeight * 0.42) + 'px';
+  box.appendChild(el);
+  setTimeout(() => el.remove(), 950);
+}
+const MISSIONS = [
+  { id: 'clean10', label: 'Clean 10 drains', check: () => S.cleaned >= 10, reward: 100 },
+  { id: 'near3', label: 'Near-miss 3 hazards', check: () => S.nearMisses >= 3, reward: 150 },
+  { id: 'metro', label: 'Reach Intel Metro', check: () => S.distance >= 1100, reward: 200 },
+  { id: 'clean40', label: 'Clean 40 drains', check: () => S.cleaned >= 40, reward: 300 },
+  { id: 'fab', label: 'Reach the Chip Fab', check: () => S.distance >= 1650, reward: 300 },
+];
+function checkMissions() {
+  if (S.mode !== 'playing') return;
+  for (const m of MISSIONS) {
+    if (!S.missionsDone[m.id] && m.check()) {
+      S.missionsDone[m.id] = true;
+      S.score += m.reward;
+      SoundFX.tone(660, 0.12, 'sine', 0.16); setTimeout(() => SoundFX.tone(990, 0.18, 'sine', 0.16), 90);
+      showToast(`🎯 Mission complete: ${m.label} (+${m.reward})`);
+      spawnPopup(`+${m.reward} MISSION`, 'gold');
+    }
+  }
+  const lvl = 1 + Math.floor(S.cleaned / 10);
+  if (lvl > S.level) {
+    S.level = lvl;
+    showToast(`⬆️ Level ${lvl}! Chip core burning brighter`);
+    spawnPopup(`LEVEL ${lvl}`, 'gold');
+    burst(S.px, 1, 0, 16, 3, 5);
+  }
 }
 
 // ---------------------------------------------------------------- main update
@@ -941,12 +1519,13 @@ function update(dt) {
   if (S.aiTimer >= 0.5) {
     S.aiTimer = 0;
     const crashDelivery = rate('crash', 4), collectDelivery = rate('collect', 12), nearDelivery = rate('near', 8);
+    const bz = biomeAt(S.distance);
     ai.update({
       speed: S.speed, playerX: S.px,
       crashRate: attract ? 0.15 : crashDelivery,
       collectRate: attract ? 0.55 : collectDelivery,
       nearMissRate: attract ? 0.3 : nearDelivery,
-      rain: S.rain, biome: biomeAt(S.distance), dt: 0.5,
+      rain: S.rain, biome: (bz === 1 || bz === 3) ? 1 : 0, dt: 0.5,
     });
     for (let i = 0; i < 3; i++) ai.setGarbage(i, S.garbageLevel[i]);
     SoundFX.setRain(S.rain);
@@ -954,20 +1533,61 @@ function update(dt) {
 
   // --- storm cycle ---
   S.stormTimer -= dt;
+  const stormByBiome = [
+    ['🌧️ Storm surge — flood risk rising!', 0.9],
+    ['💨 Dust wind rising on the farm', 0.55],
+    ['🌧️ Metro downpour — flood risk rising!', 0.7],
+    ['🏭 Fab mist surge — coolant levels rising', 0.4],
+  ];
   if (S.rainTarget === 0 && S.stormTimer <= 0) {
-    S.rainTarget = biomeAt(S.distance) === 0 ? 0.9 : 0.55;
+    const st = stormByBiome[biomeAt(S.distance)];
+    S.rainTarget = st[1];
     S.stormEnd = S.time + 9 + Math.random() * 5;
-    if (playing) showBanner(biomeAt(S.distance) === 0 ? '🌧️ Storm surge — flood risk rising!' : '💨 Dust wind rising on the farm', 3000);
+    if (playing) showBanner(st[0], 3000);
   }
   if (S.rainTarget > 0 && S.time > S.stormEnd) {
     S.rainTarget = 0; S.stormTimer = 24 + Math.random() * 18;
   }
   S.rain = lerp(S.rain, S.rainTarget, 1 - Math.exp(-dt * 0.8));
 
+  // --- campaign structure: chapter banners, final storm, finish gate ---
+  const zoneRaw = biomeAt(S.distance);
+  if (zoneRaw !== S.lastZone) {
+    if (S.lastZone !== -1 && playing) {
+      const chapters = [
+        '🌸 District 1 · Canal City — clean the flooded drains!',
+        '🍂 District 2 · Harvest Farm — mind the tractors!',
+        '🌆 District 3 · Intel Metro — drones fly at jump height: stay grounded under them!',
+        '🏭 District 4 · Chip Fab — dodge the sweeper bots!',
+      ];
+      showBanner(chapters[zoneRaw], 3400);
+      SoundFX.tone(523, 0.18, 'sine', 0.15); setTimeout(() => SoundFX.tone(784, 0.24, 'sine', 0.15), 110);
+    }
+    S.lastZone = zoneRaw;
+  }
+  if (!S.finished && S.distance > 1920 && S.distance < WIN_DIST) {
+    if (!S.finalStormWarned) {
+      S.finalStormWarned = true;
+      if (playing) showBanner('⛈️ FINAL STORM — hold on to the Intel City Gate!', 3400);
+    }
+    S.rainTarget = 0.95; S.stormEnd = S.time + 999;
+  }
+  if (!S.finishSpawned && S.distance > WIN_DIST - 70) {
+    S.finishSpawned = true;
+    addEntity(makeFinishGate(new THREE.Group()), 'finish', 0, -70, { r: 0 });
+    if (playing) showBanner('🏁 THE INTEL CITY GATE — 70 m!', 2600);
+  }
+  if (!S.finished && S.distance >= WIN_DIST && S.mode === 'playing') winRun();
+  if (S.mode === 'won' && Math.random() < dt * 6) {
+    burst(S.px + (Math.random() - 0.5) * 4, 2.2 + Math.random() * 1.5, -3 - Math.random() * 3, 10, 3.5, 4);
+  }
+  checkMissions();
+
   // --- speed ---
   const diff = ai.outputs.difficulty;
   let targetSpeed;
   if (S.mode === 'over') targetSpeed = 0;
+  else if (S.mode === 'won') targetSpeed = 7;
   else if (attract) targetSpeed = 15;
   else {
     targetSpeed = 13.5 + diff * 6.5 + Math.min(S.distance / 1800, 3);
@@ -1015,6 +1635,20 @@ function update(dt) {
       e.x += e.dir * 2.3 * dt; e.obj.position.x = e.x;
       if (e.x > 10 || e.x < -10) { scene.remove(e.obj); entities.splice(i, 1); continue; }
     }
+    if (e.kind === 'drone') {
+      e.x += e.dir * dt * 1.7;
+      if (e.x > 3.1) { e.x = 3.1; e.dir = -1; } if (e.x < -3.1) { e.x = -3.1; e.dir = 1; }
+      e.obj.position.x = e.x;
+      e.obj.position.y = 1.35 + Math.sin(S.time * 3 + e.seed) * 0.12;
+      e.obj.rotation.y = e.dir * 0.45;
+    }
+    if (e.kind === 'sweeper') {
+      e.x = clamp(e.baseX + Math.sin(S.time * 1.3 + e.seed) * 1.9, -3.1, 3.1);
+      e.obj.position.x = e.x;
+      e.obj.position.y = 0.12 + Math.sin(S.time * 4 + e.seed) * 0.07;
+      e.obj.rotation.y = Math.cos(S.time * 1.3 + e.seed) > 0 ? 0.5 : -0.5;
+    }
+    if (S.time > S.comboUntil && S.combo > 0) S.combo = 0;
     if (e.selfSpeed) dz += e.selfSpeed * dt;
     e.z += dz; e.obj.position.z = e.z;
     if (e.core) { e.core.rotation.y += dt * 4; e.obj.position.y = (e.baseY ?? 0) + Math.sin(S.time * 3 + e.x) * 0.08; }
@@ -1033,27 +1667,55 @@ function update(dt) {
     // collisions
     const dx = S.px - e.x;
     if (e.kind === 'drop' && !e.hit) {
-      const dy = (S.py + 0.42) - (e.obj.position.y);
-      if (dx * dx + e.z * e.z + dy * dy < 1.15) {
+      // magnet powerup pulls nearby droplets toward Chip
+      if (playing && S.time < S.magnetUntil && e.z < 1 && e.z > -9 && dx * dx + e.z * e.z < 22) {
+        e.x += (S.px - e.x) * dt * 7; e.obj.position.x = e.x;
+      }
+      const dy = (S.py + 0.6) - (e.obj.position.y);
+      if (dx * dx + e.z * e.z + dy * dy < 1.3) {
         e.hit = true; e.obj.visible = false;
         if (playing) {
-          S.score += 10; S.cleaned++; pushEvent('collect');
+          S.combo++; S.comboUntil = S.time + 2.5;
+          S.bestCombo = Math.max(S.bestCombo, S.combo);
+          const pts = 10 * comboMult();
+          S.score += pts; S.cleaned++; pushEvent('collect');
           S.resilience = clamp(S.resilience + 1.6, 0, 100);
+          scorePopupAt(e.x, e.obj.position.y + 0.4, e.z, comboMult() > 1 ? `+${pts} x${comboMult()}` : `+${pts}`);
         }
         burst(e.x, e.obj.position.y, e.z, 6, 2, 3);
         SoundFX.collect();
       }
-    } else if ((e.kind === 'garbage' || e.kind === 'tractor') && !e.hit) {
+    } else if ((e.kind === 'garbage' || e.kind === 'tractor' || e.kind === 'sweeper') && !e.hit) {
       const rr = e.r + 0.38;
       if (dx * dx + e.z * e.z < rr * rr && S.py < 1.0) { e.hit = true; crash(e.kind); }
     } else if (e.kind === 'barrier' && !e.hit) {
       const rr = e.r + 0.3;
       if (dx * dx + e.z * e.z < rr * rr && S.py < 0.78) { e.hit = true; crash('barrier'); }
+    } else if (e.kind === 'drone' && !e.hit) {
+      const rr = e.r + 0.35;
+      if (dx * dx + e.z * e.z < rr * rr && S.py > 0.55) { e.hit = true; crash('drone'); }
+    }
+    if (e.kind === 'powerup' && !e.hit) {
+      const dy = (S.py + 0.6) - e.obj.position.y;
+      if (dx * dx + e.z * e.z + dy * dy < 1.5) {
+        e.hit = true; e.obj.visible = false;
+        burst(e.x, e.obj.position.y, e.z, 14, 3, 4);
+        if (e.power === 'shield') {
+          if (playing) { S.shield = true; S.score += 25; }
+          showToast('🛡️ Intel shield online — absorbs one crash!');
+          spawnPopup('SHIELD +25', 'gold');
+        } else {
+          if (playing) { S.magnetUntil = S.time + 10; S.score += 25; }
+          showToast('🧲 Magnet cores active for 10s!');
+          spawnPopup('MAGNET +25', 'gold');
+        }
+        SoundFX.tone(740, 0.15, 'sine', 0.18); setTimeout(() => SoundFX.tone(1100, 0.2, 'sine', 0.15), 70);
+      }
     }
     // near miss: a hazard sweeps past you closely, untouched
     if (!e.passed && e.z > 0.6) {
       e.passed = true;
-      if ((e.kind === 'garbage' || e.kind === 'barrier') && !e.hit && Math.abs(dx) < 1.75 && playing) {
+      if ((e.kind === 'garbage' || e.kind === 'barrier' || e.kind === 'sweeper') && !e.hit && Math.abs(dx) < 1.75 && playing) {
         S.nearMisses++; pushEvent('near'); S.score += 5;
         if (S.nearMisses % 3 === 0) showToast('😮 Near miss! +5');
       }
@@ -1098,14 +1760,22 @@ function update(dt) {
     S.nextFlockAt = S.distance + 1900 + Math.random() * 800;
     if (zoneNow === 1) spawnFlock();
   }
+  if (S.distance > (S.nextMonorailAt ?? 1e9)) {
+    S.nextMonorailAt = S.distance + 1700 + Math.random() * 800;
+    if (zoneNow === 2) spawnMonorail();
+  }
   // garbage blockage slowly clears as you progress (and instantly near pickups you collect)
   for (let i = 0; i < 3; i++) S.garbageLevel[i] = clamp(S.garbageLevel[i] - dt * 0.008, 0.03, 1);
 
   // --- cosmetic animation ---
   for (const w of windmillBlades) w.rotation.z += dt * (2.2 + S.rain * 5);
-  for (let i = animators.length - 1; i >= 0; i--) {
-    animators[i].fn(S.time);
-    if (animators[i].obj.position.z > 18) animators.splice(i, 1);
+  {
+    const tmpV = new THREE.Vector3();
+    for (let i = animators.length - 1; i >= 0; i--) {
+      animators[i].fn(S.time, dt);
+      animators[i].obj.getWorldPosition(tmpV);
+      if (tmpV.z > 18) animators.splice(i, 1);
+    }
   }
   for (const p of particles) {
     if (p.life <= 0) continue;
@@ -1115,19 +1785,29 @@ function update(dt) {
     if (p.life <= 0 || p.m.position.y < 0) { p.life = 0; p.m.visible = false; }
   }
 
-  // --- player visuals ---
-  playerG.position.set(S.px, S.py + 0.42, 0);
-  ballMesh.rotation.x -= (spd * dt) / 0.42;
-  ballMesh.rotation.z = -S.vx * 0.02;
-  const squash = S.squashT > 0 ? 1 - S.squashT * 1.4 : 1;
-  const stretch = S.grounded ? 1 : clamp(1 + Math.abs(S.vy) * 0.008, 1, 1.15);
-  playerG.scale.set(2 - squash > 1.15 ? 1.15 : 1 / Math.sqrt(squash * stretch), squash * stretch, 1 / Math.sqrt(squash * stretch));
+  // --- player visuals (the hovering Intel chip) ---
+  playerG.position.set(S.px, S.py + 0.62 + Math.sin(S.time * 3.2) * 0.05, 0);
+  if (S.mode === 'won') chipInner.rotation.y += dt * 7;
+  else chipInner.rotation.y = lerp(chipInner.rotation.y, -S.vx * 0.05, dt * 8);
+  chipInner.rotation.z = lerp(chipInner.rotation.z, clamp(-S.vx * 0.05, -0.38, 0.38), dt * 8);
+  chipInner.rotation.x = lerp(chipInner.rotation.x, clamp(S.vy * 0.014, -0.22, 0.34) + (S.grounded ? 0.04 : 0), dt * 8);
+  const squash = S.squashT > 0 ? 1 - S.squashT * 1.3 : 1;
+  const stretch = S.grounded ? 1 : clamp(1 + Math.abs(S.vy) * 0.006, 1, 1.12);
+  chipInner.scale.set(1.22 / Math.sqrt(Math.max(squash, 0.6) * stretch), 1.22 * squash * stretch, 1.22 / Math.sqrt(Math.max(squash, 0.6) * stretch));
   const blink = S.time < S.invulnUntil && Math.floor(S.time * 12) % 2 === 0;
-  ballMesh.visible = !blink;
-  playerRing.position.set(S.px, 0.045, 0);
-  playerRing.scale.setScalar(S.grounded ? 1 : clamp(1 - S.py * 0.09, 0.55, 1));
+  chipInner.visible = !blink;
+  thruster.scale.set(0.5, S.grounded ? 0.55 + Math.sin(S.time * 28) * 0.12 : 1.2, 0.5);
+  shieldBubble.visible = S.shield;
+  if (S.shield) { const s = 1.75 + Math.sin(S.time * 5) * 0.09; shieldBubble.scale.set(s, s * 0.82, s); }
+  playerLight.intensity = 2.6 + Math.min(S.level, 8) * 0.45;
+  playerRing.position.set(S.px, 0.05, 0);
+  playerRing.rotation.z += dt * 2.2;
+  const ringS = S.grounded ? 1 : clamp(1 - S.py * 0.09, 0.55, 1);
+  playerRing.scale.set(2.3 * ringS, 2.3 * ringS, 1);
   playerShadow.position.set(S.px, 0.035, 0);
   playerShadow.scale.setScalar(clamp(1 - S.py * 0.12, 0.4, 1));
+  if ((playing || attract) && S.grounded && Math.random() < dt * 22)
+    burst(S.px, 0.3, 0.35, 1, 0.8, 0.6);
 
   // --- atmosphere ---
   const rain = S.rain;
@@ -1144,13 +1824,30 @@ function update(dt) {
     }
     rainGeo.attributes.position.needsUpdate = true;
   }
-  const skySun = new THREE.Color(0x8ecfee), skyStorm = new THREE.Color(0x5f7589);
-  scene.background.lerpColors(skySun, skyStorm, rain * 0.85);
+  const zoneAtm = biomeAt(S.distance);
+  const desiredSky = new THREE.Color(BIOME_META[zoneAtm].sky).lerp(new THREE.Color(0x5f7589), rain * 0.85);
+  scene.background.lerp(desiredSky, 1 - Math.exp(-dt * 1.6));
   scene.fog.color.copy(scene.background);
-  sun.intensity = lerp(1.7, 0.75, rain);
-  hemi.intensity = lerp(1.05, 0.8, rain);
+  sun.position.set(S.px + 16, 27, 7);
+  sun.target.position.set(S.px, 0, -12);
+  sun.target.updateMatrixWorld();
+  sun.intensity = lerp(zoneAtm === 3 ? 0.95 : 1.7, 0.7, rain);
+  hemi.intensity = lerp(zoneAtm === 3 ? 0.75 : 1.05, 0.8, rain);
   M.canalTrack.color.setHex(0xa9d9f2).lerp(new THREE.Color(0x5f97b5), rain * 0.8);
-  M.baseGround.color.setHex(biomeAt(S.distance) === 0 ? 0x7fae7a : 0xd97c1e);
+  M.baseGround.color.lerp(new THREE.Color(BIOME_META[zoneAtm].ground), 1 - Math.exp(-dt * 2));
+  // ambient particles: drift, wrap around the camera, tint per biome
+  ambMat.color.lerp(AMB_COLORS[zoneAtm], 1 - Math.exp(-dt * 1.5));
+  {
+    const arr = ambGeo.attributes.position.array;
+    for (let i = 0; i < AMB_N; i++) {
+      arr[i * 3 + 1] -= dt * (0.35 + (i % 5) * 0.07);
+      arr[i * 3] += Math.sin(S.time * 1.4 + i) * dt * 0.5;
+      arr[i * 3 + 2] += spd * dt * 0.9;
+      if (arr[i * 3 + 1] < 0.1) arr[i * 3 + 1] = 9 + (i % 3);
+      if (arr[i * 3 + 2] > 6) { arr[i * 3 + 2] -= 52; arr[i * 3] = S.px + (Math.random() - 0.5) * 28; }
+    }
+    ambGeo.attributes.position.needsUpdate = true;
+  }
 
   // --- camera ---
   const aspect = camera.aspect || 1;
@@ -1159,9 +1856,10 @@ function update(dt) {
   S.shake = Math.max(0, S.shake - dt * 1.8);
   const shx = S.shake > 0 ? (Math.random() - 0.5) * S.shake : 0;
   const shy = S.shake > 0 ? (Math.random() - 0.5) * S.shake : 0;
-  camera.position.set(S.px * 0.55 + shx, 5.0 + S.py * 0.38 + shy, camBack);
+  camera.position.set(S.px * 0.55 + shx, 5.0 + S.py * 0.38 + shy, S.mode === 'won' ? camBack + 2.5 : camBack);
   camera.lookAt(S.px * 0.82, 1.15 + S.py * 0.25, -11);
-  const targetFov = 62 + clamp(spd / 22, 0, 1) * 7;
+  camera.rotation.z += clamp(-S.vx * 0.011, -0.09, 0.09);
+  const targetFov = 62 + clamp(spd / 22, 0, 1) * 7 + (S.vy > 9 ? 3 : 0);
   if (Math.abs(camera.fov - targetFov) > 0.1) { camera.fov = lerp(camera.fov, targetFov, dt * 3); camera.updateProjectionMatrix(); }
 
   // --- HUD ---
@@ -1173,7 +1871,17 @@ function updateHUD(force) {
   $('hudScore').textContent = S.score.toLocaleString();
   $('hudDist').textContent = Math.floor(S.distance).toLocaleString();
   $('hudClean').textContent = S.cleaned;
-  $('hudZone').textContent = biomeAt(S.distance) === 0 ? '🌸 Canal City' : '🍂 Harvest Farm';
+  $('hudZone').textContent = BIOME_META[biomeAt(S.distance)].name + (S.finished ? ' ∞' : '');
+  $('hudLevel').textContent = 'Lv ' + S.level + (S.shield ? ' 🛡️' : S.time < S.magnetUntil ? ' 🧲' : '');
+  {
+    const badge = $('comboBadge');
+    if (S.combo >= 2 && S.time < S.comboUntil) {
+      badge.classList.remove('hidden');
+      $('comboTxt').textContent = 'x' + comboMult() + ` (${S.combo})`;
+    } else badge.classList.add('hidden');
+    const jf = $('journeyFill');
+    if (jf) jf.style.width = clamp(S.distance / WIN_DIST * 100, 0, 100) + '%';
+  }
   const res = Math.round(S.resilience);
   $('resPct').textContent = res + '%';
   const rb = $('resBar'); rb.style.width = res + '%';
@@ -1205,6 +1913,18 @@ function resize() {
   renderer.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  if (composer) composer.setSize(w, h);
+}
+function applyQuality() {
+  if (qualityLevel === 1) {
+    useBloom = false;
+    if (S.mode === 'playing' && !qualityToastShown) { qualityToastShown = true; showToast('⚙️ Graphics auto-tuned: bloom off for smooth FPS'); }
+  } else if (qualityLevel === 2) {
+    sun.castShadow = false;
+    renderer.setPixelRatio(1);
+    if (composer) composer.setSize(innerWidth, innerHeight);
+    if (S.mode === 'playing' && !qualityToastShown) { qualityToastShown = true; showToast('⚙️ Graphics auto-tuned for smooth FPS'); }
+  }
 }
 addEventListener('resize', resize);
 resize();
@@ -1219,7 +1939,7 @@ if (params.has('dist')) {
   if (Number.isFinite(d) && d > 0) {
     S.distance = d;
     S.nextRowDist = Math.ceil(d / SEG) * SEG;
-    S.nextTrainAt = d + 500; S.nextTractorAt = d + 650; S.nextFlockAt = d + 450;
+    S.nextTrainAt = d + 500; S.nextTractorAt = d + 650; S.nextFlockAt = d + 450; S.nextMonorailAt = d + 350;
     clearWorld();
   }
 }
@@ -1231,14 +1951,25 @@ function loop() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (dt > 0) S.fps = lerp(S.fps, 1 / Math.max(dt, 0.001), 0.05);
   if (S.mode !== 'paused') update(dt);
-  renderer.render(scene, camera);
+  // auto quality: after 6 s of play, step down bloom -> shadows if struggling
+  if (S.time > 6 && (S.mode === 'playing' || S.mode === 'menu') && qualityLevel < 2) {
+    qualityTimer += dt;
+    if (qualityTimer > 2.5) {
+      qualityTimer = 0;
+      if (S.fps < 40) { qualityLevel++; applyQuality(); }
+    }
+  }
+  if (useBloom && composer) composer.render();
+  else renderer.render(scene, camera);
 }
 loop();
 
 // debug / judging hooks (also used by automated tests & demo recording)
 window.__game = {
-  state: S, ai, startGame, resetRun, spawnRow, spawnTrain, spawnTractor, spawnFlock,
-  crash, gameOver,
+  state: S, ai, startGame, resetRun, spawnRow, spawnTrain, spawnTractor, spawnFlock, spawnMonorail,
+  spawnDrone, spawnSweeper, spawnPowerup,
+  setQuality: (n) => { qualityLevel = n; if (n >= 1) useBloom = false; if (n >= 2) { sun.castShadow = false; renderer.setPixelRatio(1); } },
+  crash, gameOver, winRun, continueEndless,
   benchmark: (n) => ai.benchmark(n),
   setSpeed: (v) => { S.speed = v; },
   teleport: (x) => { S.px = x; },
