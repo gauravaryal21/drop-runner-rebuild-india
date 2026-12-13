@@ -7,7 +7,7 @@ workspace root) rebuilt as an **AI-powered urban-resilience mission**.
 
 - **Track 1 — PS01 “Rebuild India: Intelligent Cities”** (primary): guide **Chip**,
   a heroic hovering Intel Core processor, through 4 districts — a flooded canal
-  city, a drought-hit farm, neon Intel Metro and a glowing Chip Fab — clean drains,
+  city, a snowbound Arctic data center, neon Intel Metro and a glowing Chip Fab — clean drains,
   dodge flood lanes, drones and blockages, and cross the Intel City Gate at 2200 m.
 - **Track 2 — AI Remake**: the reference is a classic rolling-ball runner; we recreate
   it in 3D with a meaningful AI mechanic that cannot work the same way without AI —
@@ -15,8 +15,8 @@ workspace root) rebuilt as an **AI-powered urban-resilience mission**.
   ahead and adapts difficulty to each player.
 
 Evaluation-criteria map (10 pts): creativity/gameplay innovation (3) — flood-prediction
-lanes, storm events, flocking chickens, train/tractor NPC schedules; real-world
-relevance (2) — monsoon flooding, drainage, water scarcity, farm resilience;
+lanes, storm events, patrol drones, sweeper bots, train/monorail NPC schedules; real-world
+relevance (2) — monsoon flooding, drainage, energy-efficient free-cooling data centers;
 meaningful Intel integration (3) — trained MLP inference + drainage simulation run
 **100% on-device on the Intel CPU**, with a live benchmark/dashboard in-game;
 technical execution / measurable demo (2) — unit tests, validation MAE, FPS and
@@ -29,13 +29,14 @@ inference-latency readouts, scripted demo mode.
 | ![Start menu](docs/shot-menu.jpg) | ![Canal City](docs/shot-canal-portrait.jpg) |
 | **Intel Metro — billboards, monorail, drones** | **Chip Fab — circuit floor, racks, robot arms** |
 | ![Intel Metro](docs/shot-metro.jpg) | ![Chip Fab](docs/shot-fab.jpg) |
-| **Harvest Farm (portrait)** | **Win screen — Intel City Gate cleared** |
-| ![Harvest Farm](docs/shot-farm-portrait.jpg) | ![Win screen](docs/shot-win.jpg) |
+| **Arctic Data Center (portrait)** | **Win screen — Intel City Gate cleared** |
+| ![Arctic Data Center](docs/shot-snow-portrait.jpg) | ![Win screen](docs/shot-win.jpg) |
 
-▶ **Demo video:** [`docs/demo.mp4`](docs/demo.mp4) (~45 s, portrait) — Chip’s
-autopilot run through Canal City (train, tunnel), Intel Metro (monorail,
-drone), the Chip Fab (sweeper bot, magnet powerup) and across the Intel City
-Gate. Recorded headless (software rendering); re-record on the Intel Windows
+▶ **Demo video:** [`docs/demo.mp4`](docs/demo.mp4) (~56 s, portrait) — Chip’s
+autopilot run through Canal City (train, tunnel), the Arctic Data Center
+(patrol drone), Intel Metro (monorail, drone), the Chip Fab (sweeper bot,
+magnet powerup) and across the Intel City Gate — waving checkered flags and
+all. Recorded headless (software rendering); re-record on the Intel Windows
 demo PC for the smoothest final cut (see checklist below).
 
 ## Play
@@ -61,21 +62,22 @@ large HUD text, calm mode (no flashing banners).
 | Bridges over the canal | Bridges every ~100 m |
 | Blue half-pipe aqueduct tunnel | Aqueduct arch-rib tunnel stretches |
 | Yellow chevron ramps | Same ramps, launch you over droplet arcs |
-| Autumn farm: barns, tractors, windmills, hay, pumpkins | Harvest Farm biome, same set dressed as drought farmland (+ sunflowers) |
-| Chickens & sheep | Flocking chickens (boids) that scatter; sheep pens |
+| Autumn farm: barns, tractors, windmills, hay, pumpkins | ❄️ **Arctic Data Center** replaces the farm: snowfield, ice road, pine trees, server racks, igloo domes, cooling fans under the aurora |
+| Chickens & sheep | Patrol **drones** (stay low!) and Fab **sweeper bots** replace the farm animals as moving hazards |
 | Small black ball with blue splash ring | **“Chip”** — a hovering Intel Core processor (PCB, gold pins, glowing die) with energy ring + thruster |
 | — (campaign extension) | 🌆 **Intel Metro**: glass towers with glowing Intel adverts, overhead **monorail**, traffic drones, crates |
 | — (campaign extension) | 🏭 **Chip Fab**: circuit-trace floor, server racks, animated robot arms, giant chip props, laser barriers, sweeper bots |
 | — (campaign extension) | 🏁 Finish gate at 2200 m with win rank + endless mode |
 
 The campaign runs through **4 districts of 550 m each**: 🌸 Canal City →
-🍂 Harvest Farm → 🌆 Intel Metro → 🏭 Chip Fab. Storm events raise lane water
+❄️ Arctic Data Center → 🌆 Intel Metro → 🏭 Chip Fab. Storm events raise lane water
 levels (watch the AI co-pilot’s flood-risk bars climb when you open it with `H`),
 spawn more flood hazards in the predicted lanes, and darken the sky — including
 a forced **final storm** in the last 300 m.
 
 **How it ends**
-- 🏆 **Win:** cross the checkered **Intel City Gate at 2200 m** → +500 bonus,
+- 🏆 **Win:** cross the **Intel City Gate at 2200 m** — look for the big waving
+  **checkered flags** on both pillars and the checkered strip across the track → +500 bonus,
   S/A/B/C rank, confetti rollout — then keep going in endless mode if you dare.
 - 💀 **Lose:** resilience hits 0% → Chip overheats and the run ends with a city
   report (distance, cleaned drains, best combo, AI inference stats).
@@ -84,9 +86,9 @@ a forced **final storm** in the last 300 m.
   rewards, ⬆️ levels every 10 cleans (Chip burns brighter), 🛡️ shield pickups
   (absorb one crash) and 🧲 magnets (pull droplets to you for 10 s).
 
-**Obstacles by district:** garbage piles / hay stacks / Intel crates / chip
-crates, jumpable striped + laser barriers, flood & coolant puddles (slow you),
-crossing tractors, Metro **drones flying at jump height (stay low!)**, and Fab
+**Obstacles by district:** garbage piles / Intel crates / chip
+crates, jumpable striped + laser barriers, flood, ice & coolant puddles (slow you),
+Metro/Arctic **drones flying at jump height (stay low!)**, and Fab
 **sweeper bots** patrolling sideways. Collect 💧 droplets to clean drains
 (+resilience); crashes cost 12%.
 
@@ -111,8 +113,9 @@ Everything runs locally in the browser. No cloud, no server calls after page loa
   the claim is a real trained network + simulator driving gameplay, verified by
   `tests/ai.test.mjs` (incl. “skilled play raises difficulty; crashing lowers it”
   and “rain raises lane water and flood risk”).
-- **NPC AI**: boids flocking for chickens (`flockStep`, separation + wander + flee
-  player), scheduled train/tractor traffic with on-screen warnings.
+- **NPC AI**: scheduled embankment train, overhead monorail, patrol drones and
+  sweeper bots with on-screen warnings (`flockStep` boids remain in the AI
+  module and unit tests for ambient critters).
 
 ### Intel integration & measurable demo
 
@@ -149,7 +152,7 @@ npm run train   # retrain src/model.js (needs: pip install numpy)
 ```
 
 Debug/demo URL params: `?demo=1` (autopilot plays itself — also the attract mode
-behind the menu), `?autostart=1` (skip menu), `?dist=620` (farm),
+behind the menu), `?autostart=1` (skip menu), `?dist=620` (Arctic Data Center),
 `?dist=1150` (Intel Metro), `?dist=1720` (Chip Fab), `?dist=2135` (finish gate),
 `?dist=172` (approach the tunnel), `?storm=1` (start in a storm surge).
 
@@ -158,8 +161,8 @@ behind the menu), `?autostart=1` (skip menu), `?dist=620` (farm),
 Stylised low-poly PBR with **PCF soft shadows** (sun shadow-box follows the
 player), **UnrealBloom** post-processing (vendored Three.js addons) so Chip’s
 die, lamps, billboards and Fab lights genuinely glow, per-biome skies/fog
-(Fab is a moody dusk), and ambient particles (canal petals, farm leaves, metro
-sparkles, fab dust). An **auto-quality governor** steps bloom → shadows →
+(Fab is a moody dusk, the Arctic a starry aurora night), and ambient particles
+(canal petals, falling snow, metro sparkles, fab dust). An **auto-quality governor** steps bloom → shadows →
 pixel-ratio down if FPS drops, so the demo stays smooth on Intel iGPUs.
 
 ## Submission checklist (deadline: 15 Dec 2026, 12:00 PM)
@@ -175,8 +178,8 @@ Per the problem statement, submit **before the deadline**:
    (canal → metro → fab → finish-gate win). For the final submission,
    re-record on the Intel Windows PC (Win+G Game Bar or OBS), ideally portrait
    720×960 to mirror the reference: menu → canal run (ramps, train, bridge,
-   tunnel) → storm surge with the AI co-pilot open (`H`) → farm (tractor,
-   chickens) → Intel Metro (monorail, drone) → Chip Fab → cross the finish
+   tunnel) → storm surge with the AI co-pilot open (`H`) → Arctic Data Center (patrol drone, aurora) → Intel Metro (monorail, drone) →
+   Chip Fab → cross the finish
    gate → press the **Benchmark AI** button on camera. The `?demo=1`
    autopilot makes hands-free recording easy.
 4. Team ≤ 4, registered via the WhatsApp-group link.

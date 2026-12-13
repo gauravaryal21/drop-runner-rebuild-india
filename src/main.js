@@ -1,9 +1,9 @@
 // Drop Runner — Rebuild India (PS01) × AI Remake (Track 2)
 //
 // A 3D remake of the classic marble-runner shown in reference_game.mp4
-// (canal town with train/bridges/tunnel, then autumn farm with barns,
-// tractors, chickens and sheep), rebuilt as a smart-city mission:
-// guide a sensor droplet through flooded canals and drought farms.
+// (canal town with train/bridges/tunnel, then autumn farm), rebuilt as a
+// 4-district smart-city campaign starring a hovering Intel Core chip:
+// Canal City -> Arctic Data Center -> Intel Metro -> Chip Fab -> finish gate.
 // A trained on-device MLP (src/ai.js, Intel CPU inference) predicts
 // per-lane flood risk and adapts difficulty to the player in real time.
 import * as THREE from 'three';
@@ -31,7 +31,7 @@ const BIOME_LEN = 550;          // metres per biome stretch
 const WIN_DIST = BIOME_LEN * 4; // cross the Intel City Gate at 2200 m to win
 const BIOME_META = [
   { name: '🌸 Canal City', sky: 0x8ecfee, ground: 0x7fae7a },
-  { name: '🍂 Harvest Farm', sky: 0x9fd4ef, ground: 0xd97c1e },
+  { name: '❄️ Arctic Data Center', sky: 0x19304a, ground: 0xdcecf5 },
   { name: '🌆 Intel Metro', sky: 0xaedcf7, ground: 0x5a6a78 },
   { name: '🏭 Chip Fab', sky: 0x21455e, ground: 0x16222e },
 ];
@@ -132,6 +132,7 @@ try {
 } catch (e) { composer = null; useBloom = false; console.warn('Bloom unavailable, direct render', e); }
 let qualityLevel = 0, qualityTimer = 0, qualityToastShown = false;
 
+let cloudMatRef = null;
 // static backdrop: distant hills + clouds (never moves)
 {
   const hillMat = new THREE.MeshStandardMaterial({ color: 0x8fae9b, roughness: 1, flatShading: true });
@@ -142,6 +143,7 @@ let qualityLevel = 0, qualityTimer = 0, qualityToastShown = false;
     h.position.set(-90 + i * 23 + (r() - 0.5) * 8, 4, -118 - r() * 22); scene.add(h);
   }
   const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+  cloudMatRef = cloudMat;
   for (let i = 0; i < 7; i++) {
     const g = new THREE.Group();
     for (let j = 0; j < 3; j++) {
@@ -151,6 +153,28 @@ let qualityLevel = 0, qualityTimer = 0, qualityToastShown = false;
     g.position.set(-45 + i * 15 + (r() - 0.5) * 6, 15 + r() * 5, -95 - r() * 25);
     scene.add(g);
   }
+}
+
+// Aurora glows (visible only in the Arctic Data Center district) — soft-edged
+// additive sprites stretched wide, so there are no hard plane edges.
+const auroraGroup = new THREE.Group(); scene.add(auroraGroup);
+{
+  const cols = [0x3dffb0, 0x2dd4ff, 0x8b5cf6];
+  const ac = document.createElement('canvas'); ac.width = ac.height = 64;
+  const ag = ac.getContext('2d');
+  const rg = ag.createRadialGradient(32, 32, 2, 32, 32, 30);
+  rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.5, 'rgba(255,255,255,.4)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+  ag.fillStyle = rg; ag.fillRect(0, 0, 64, 64);
+  const auroraTex = new THREE.CanvasTexture(ac);
+  for (let i = 0; i < 3; i++) {
+    const mat = new THREE.SpriteMaterial({ color: cols[i], transparent: true, opacity: 0.16 - i * 0.03, blending: THREE.AdditiveBlending, depthWrite: false, map: auroraTex });
+    const band = new THREE.Sprite(mat);
+    band.scale.set(130, 13 + i * 5, 1);
+    band.position.set(-8 + i * 12, 30 + i * 7, -112 - i * 8);
+    band.material.rotation = 0.08 - i * 0.05;
+    auroraGroup.add(band);
+  }
+  auroraGroup.visible = false;
 }
 
 // ---------------------------------------------------------------- textures
@@ -306,6 +330,30 @@ const metroTrainTex = canvasTex(512, 128, (g, w, h) => {
   g.fillStyle = '#20313c';
   for (let x = 16; x < w - 30; x += 42) g.fillRect(x, 18, 30, 34);
 });
+const snowTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#e9f3f9'; g.fillRect(0, 0, w, h);
+  const r = mulberry32(67);
+  for (let i = 0; i < 1600; i++) {
+    g.fillStyle = r() < 0.5 ? '#ffffff' : '#d3e7f4';
+    g.fillRect(r() * w, r() * h, 2.5, 2.5);
+  }
+  g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.5;
+  for (let i = 0; i < 40; i++) {
+    const x = r() * w, y = r() * h;
+    g.beginPath(); g.moveTo(x - 4, y); g.lineTo(x + 4, y); g.moveTo(x, y - 4); g.lineTo(x, y + 4); g.stroke();
+  }
+}, [10, 4]);
+const checkerTex = canvasTex(128, 80, (g, w, h) => {
+  const cw = w / 8, ch = h / 5;
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 8; x++) {
+    g.fillStyle = (x + y) % 2 ? '#14181d' : '#ffffff';
+    g.fillRect(x * cw, y * ch, cw, ch);
+  }
+});
+checkerTex.wrapS = checkerTex.wrapT = THREE.RepeatWrapping;
+const checkerGroundTex = checkerTex.clone();
+checkerGroundTex.repeat.set(6, 2);
+checkerGroundTex.needsUpdate = true;
 const ringGlowTex = canvasTex(128, 128, (g) => {
   g.clearRect(0, 0, 128, 128);
   for (const [r, a, lw] of [[44, 0.25, 18], [44, 0.55, 8], [44, 1, 3]]) {
@@ -384,6 +432,11 @@ const M = {
   crate: std(0xffffff, { map: crateTex, roughness: 0.7 }),
   crateFab: std(0x1d3a4a, { roughness: 0.5, metalness: 0.4 }),
   sunflowerHead: std(0xffc61a, { flatShading: true, roughness: 0.8 }),
+  snowGround: std(0xffffff, { map: snowTex, roughness: 0.85 }),
+  iceRoad: std(0x9fc6de, { roughness: 0.22, metalness: 0.15 }),
+  iceTrack: std(0x7d9fbc, { roughness: 0.45 }),
+  icePatch: std(0xcfeefc, { roughness: 0.12, transparent: true, opacity: 0.88, emissive: 0x5fb6d9, emissiveIntensity: 0.35 }),
+  crystal: std(0x9fe8ff, { roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.92, emissive: 0x2d9fd0, emissiveIntensity: 0.5, flatShading: true }),
   leafGreen: std(0x4d9c3f, { flatShading: true }),
   holoBlue: new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
 };
@@ -450,74 +503,12 @@ function makeHouse(parent, x, z, side, r) {
   box(g, M.woodDark, 0.75, 1.3, 0.08, 0, 0.65, d / 2 + 0.03);
   return g;
 }
-function makeBarn(parent, x, z, side) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; parent.add(g);
-  box(g, M.barnRed, 5.2, 3.1, 4.2, 0, 1.55, 0);
-  put(g, G.cone4, M.roofGrey, 0, 3.9, 0, 5.9, 1.7, 4.9, 0, Math.PI / 4);
-  box(g, M.woodDark, 1.9, 2.1, 0.1, 0, 1.05, 2.13);
-  box(g, M.barnTrim, 2.3, 0.22, 0.06, 0, 1.95, 2.2, 0, 0, 0.72);
-  box(g, M.barnTrim, 2.3, 0.22, 0.06, 0, 1.95, 2.2, 0, 0, -0.72);
-  box(g, M.barnTrim, 2.3, 0.22, 0.06, 0, 0.25, 2.2, 0, 0, 0.72);
-  box(g, M.barnTrim, 2.3, 0.22, 0.06, 0, 0.25, 2.2, 0, 0, -0.72);
-  put(g, G.cyl, M.rail, -3.4, 1.9, 0.4, 1.3, 3.8, 1.3);
-  put(g, G.cone, M.roofGrey, -3.4, 4.1, 0.4, 1.6, 0.7, 1.6);
-  return g;
-}
 const windmillBlades = [];
-function makeWindmill(parent, x, z, side) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
-  put(g, G.cyl, M.woodDark, 0, 3.4, 0, 0.5, 6.8, 0.5);
-  box(g, M.woodDark, 2.6, 0.3, 0.3, 0, 0.9, 0); box(g, M.woodDark, 0.3, 0.3, 2.6, 0, 0.9, 0);
-  // rotor faces the track (+z, toward the approaching player) so it reads from the run
-  const pivot = new THREE.Group(); pivot.position.set(0, 6.6, side > 0 ? -0.55 : 0.55); g.add(pivot);
-  const blades = new THREE.Group(); pivot.add(blades);
-  put(blades, G.cyl, M.barnRed, 0, 0, 0, 0.5, 0.5, 1.6, Math.PI / 2);
-  for (let i = 0; i < 4; i++) {
-    const arm = new THREE.Group(); arm.rotation.z = i * Math.PI / 2; blades.add(arm);
-    box(arm, M.wood, 0.16, 2.6, 0.08, 0, 1.5, 0);
-    box(arm, M.barnTrim, 0.85, 1.5, 0.06, 0.45, 2.0, 0);
-  }
-  windmillBlades.push(blades);
-  return g;
-}
 function makeLamp(parent, x, z) {
   const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
   put(g, G.cyl, M.lampPost, 0, 1.7, 0, 0.16, 3.4, 0.16);
   box(g, M.lampGlow, 0.42, 0.55, 0.42, 0, 3.6, 0);
   put(g, G.cone4, M.lampPost, 0, 4.0, 0, 0.85, 0.45, 0.85, 0, Math.PI / 4);
-  return g;
-}
-function makeHay(parent, x, z, r) {
-  // round bale lying on its side, axle across the track direction
-  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
-  put(g, G.cyl, M.hay, 0, 0.78, 0, 1.55, 1.15, 1.55, 0, 0, Math.PI / 2);
-  put(g, G.cyl, M.wood, 0, 0.78, 0, 0.5, 1.2, 0.5, 0, 0, Math.PI / 2);
-  return g;
-}
-function makeFence(parent, x, z, len, alongZ = true) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
-  const n = Math.max(2, Math.round(len / 2));
-  for (let i = 0; i <= n; i++) {
-    const off = -len / 2 + (len * i) / n;
-    box(g, M.woodDark, 0.18, 1.05, 0.18, alongZ ? 0 : off, 0.5, alongZ ? off : 0);
-  }
-  for (const y of [0.42, 0.82]) {
-    if (alongZ) box(g, M.wood, 0.1, 0.16, len, 0, y, 0); else box(g, M.wood, len, 0.16, 0.1, 0, y, 0);
-  }
-  return g;
-}
-function makePumpkin(parent, x, z, r) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
-  put(g, G.ico, M.pumpkin, 0, 0.45, 0, 1.1, 0.85, 1.1);
-  put(g, G.cyl, M.trunk, 0, 0.95, 0, 0.16, 0.3, 0.16);
-  return g;
-}
-function makeSheep(parent, x, z, r) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
-  put(g, G.ico, M.sheep, 0, 0.55, 0, 1.15, 0.95, 1.45);
-  put(g, G.ico, M.sheep, 0, 0.78, 0.55, 0.7, 0.6, 0.7);
-  put(g, G.ball, M.sheepHead, 0, 0.62, 1.05, 0.5, 0.55, 0.65);
-  g.rotation.y = r() * Math.PI * 2;
   return g;
 }
 const animators = []; // {obj, fn(t, dt)} world-space cosmetic animation
@@ -673,14 +664,6 @@ function makeLanternString(parent, z) {
     put(parent, G.ball, i % 2 ? M.lampGlow : M.pinkB, x, y, z, 0.34, 0.4, 0.34);
   }
 }
-function makeSunflower(parent, x, z, side, r) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
-  put(g, G.cyl, M.leafGreen, 0, 0.9, 0, 0.09, 1.8, 0.09);
-  const head = put(g, G.cyl, M.sunflowerHead, side * -0.12, 1.95, 0, 0.62, 0.14, 0.62, 0, 0, Math.PI / 2.6);
-  head.rotation.x = 0.4;
-  put(g, G.cyl, M.woodDark, side * -0.2, 2.0, 0, 0.34, 0.18, 0.34, 0, 0, Math.PI / 2.6);
-  return g;
-}
 function makeCrateStack(parent, fab) {
   const g = new THREE.Group(); parent.add(g);
   box(g, fab ? M.crateFab : M.crate, 1.7, 1.1, 1.4, -0.45, 0.55, 0, 0, 0.15);
@@ -699,13 +682,6 @@ function makeLaserBarrier(parent) {
   put(g, G.cyl, M.laserRed, 0, 0.5, 0, 0.09, 2.3, 0.09, 0, 0, Math.PI / 2);
   const sheet = put(g, G.plane, new THREE.MeshBasicMaterial({ color: 0xff3333, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }), 0, 0.71, 0, 2.3, 0.85, 1);
   sheet.castShadow = false;
-  return g;
-}
-function makeHayStackObstacle(parent) {
-  const g = new THREE.Group(); parent.add(g);
-  put(g, G.cyl, M.hay, -0.75, 0.7, 0, 1.4, 1.2, 1.4, 0, 0, Math.PI / 2);
-  put(g, G.cyl, M.hay, 0.75, 0.7, 0.1, 1.4, 1.2, 1.4, 0, 0, Math.PI / 2);
-  put(g, G.cyl, M.hay, 0, 1.85, 0, 1.3, 1.1, 1.3, 0, 0, Math.PI / 2);
   return g;
 }
 function makeSweeperBot(parent) {
@@ -735,6 +711,87 @@ function makeDrone(parent) {
   animators.push({ obj: g, fn: (t, dt) => { for (const r of rotors) r.rotation.y += dt * 22; } });
   return g;
 }
+// ---- Arctic Data Center builders ----
+function makePine(parent, x, z, r) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
+  put(g, G.cyl, M.trunk, 0, 0.6, 0, 0.22, 1.2, 0.22);
+  for (let i = 0; i < 3; i++)
+    put(g, G.cone, M.leafGreen, 0, (1.5 + i * 0.95), 0, (2.0 - i * 0.45), 1.5, (2.0 - i * 0.45));
+  put(g, G.cone, M.white, 0, 3.75, 0, 0.5, 0.55, 0.5);
+  g.scale.setScalar(0.85 + r() * 0.4);
+  return g;
+}
+function makeIceCrystal(parent, x, z, r) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
+  for (let i = 0; i < 3; i++) {
+    const h = 1 + r() * 1.5;
+    put(g, G.cone, M.crystal, (r() - 0.5) * 0.8, h / 2, (r() - 0.5) * 0.8, 0.5, h, 0.5, (r() - 0.5) * 0.35, 0, (r() - 0.5) * 0.35);
+  }
+  return g;
+}
+function makeSnowMound(parent, x, z, r) {
+  const m = put(parent, G.ico, M.snowGround, x, 0.28, z, 1.6 + r() * 1.5, 1.1 + r() * 0.7, 1.2 + r() * 0.9);
+  m.rotation.y = r() * 3;
+  return m;
+}
+function makeIgloo(parent, x, z, side) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1.9, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.white);
+  dome.position.y = 0.1; dome.castShadow = true; dome.receiveShadow = true; g.add(dome);
+  box(g, M.darkMetal, 0.9, 1.2, 0.5, side * -1.7, 0.6, 0);
+  put(g, G.ball, M.lampGlow, side * -1.85, 1.35, 0, 0.3, 0.3, 0.3);
+  return g;
+}
+function makeAntennaMast(parent, x, z, r) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
+  put(g, G.cyl, M.darkMetal, 0, 3.4, 0, 0.22, 6.8, 0.22);
+  box(g, M.darkMetal, 1.8, 0.12, 0.12, 0, 5.6, 0);
+  box(g, M.darkMetal, 1.3, 0.12, 0.12, 0, 6.3, 0);
+  const lamp = put(g, G.ball, M.laserRed, 0, 6.95, 0, 0.32, 0.32, 0.32);
+  const seed = r() * 9;
+  animators.push({ obj: lamp, fn: (t) => { const s = Math.sin(t * 2.6 + seed) > 0 ? 0.38 : 0.16; lamp.scale.set(s, s, s); } });
+  return g;
+}
+function makeCoolingFan(parent, x, z, side) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; parent.add(g);
+  box(g, M.darkMetal, 3.2, 2.8, 1.6, 0, 1.4, 0);
+  put(g, G.plane, M.rackFront, 0, 1.4, 0.82, 2.8, 2.4, 1);
+  const ring = put(g, new THREE.TorusGeometry(1.05, 0.14, 8, 20), M.silver, 0, 1.5, 0.95);
+  ring.castShadow = true;
+  const blades = new THREE.Group(); blades.position.set(0, 1.5, 0.95); g.add(blades);
+  for (let i = 0; i < 5; i++) {
+    const arm = new THREE.Group(); arm.rotation.z = (i / 5) * Math.PI * 2; blades.add(arm);
+    box(arm, M.silver, 0.3, 1.0, 0.06, 0.18, 0.5, 0);
+  }
+  put(blades, G.cyl, M.neonCyan, 0, 0, 0.05, 0.4, 0.3, 0.4, Math.PI / 2);
+  windmillBlades.push(blades);
+  put(g, G.ball, M.neonCyan, 0, 2.95, 0.85, 0.22, 0.22, 0.22);
+  return g;
+}
+function makeCheckeredFlag(parent, x, y, z, dir) {
+  const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g);
+  put(g, G.cyl, M.darkMetal, 0, 1.6, 0, 0.11, 3.4, 0.11);
+  put(g, G.ball, M.chipGold, 0, 3.35, 0, 0.22, 0.22, 0.22);
+  const geo = new THREE.PlaneGeometry(3.6, 2.0, 12, 6);
+  geo.translate(dir * 1.8, 0, 0);
+  const flag = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: checkerTex, side: THREE.DoubleSide }));
+  flag.position.set(0, 2.55, 0);
+  flag.castShadow = true;
+  g.add(flag);
+  const base = Float32Array.from(geo.attributes.position.array);
+  animators.push({
+    obj: flag,
+    fn: (t) => {
+      const arr = geo.attributes.position.array;
+      for (let i = 0; i < arr.length; i += 3) {
+        const bx = base[i];
+        arr[i + 2] = Math.sin(bx * 2.2 - t * 9) * 0.22 * (Math.abs(bx) / 3.6);
+      }
+      geo.attributes.position.needsUpdate = true;
+    },
+  });
+  return g;
+}
 function makePowerup(parent, kind) {
   const g = new THREE.Group(); parent.add(g);
   if (kind === 'shield') {
@@ -755,8 +812,11 @@ function makeFinishGate(parent) {
   for (const sx of [-1, 1]) {
     for (let i = 0; i < 6; i++)
       box(g, i % 2 ? M.tractorDark : M.white, 0.95, 1.0, 0.95, sx * 4.7, 0.5 + i * 1.0, 0);
-    put(g, G.ball, M.neonAmber, sx * 4.7, 6.35, 0, 0.55, 0.55, 0.55);
+    // big waving checkered flags on both pillars — unmistakable finish line
+    makeCheckeredFlag(g, sx * 4.7, 6.0, 0, sx);
   }
+  // checkered finish strip painted across the track under the gate
+  put(g, G.plane, new THREE.MeshBasicMaterial({ map: checkerGroundTex }), 0, 0.07, 0, 8.4, 2.6, 1, -Math.PI / 2).castShadow = false;
   box(g, M.darkMetal, 11.2, 0.8, 0.9, 0, 6.1, 0);
   put(g, G.plane, new THREE.MeshBasicMaterial({ map: finishTex }), 0, 6.1, 0.48, 9.6, 1.9, 1);
   put(g, G.plane, new THREE.MeshBasicMaterial({ map: finishTex }), 0, 6.1, -0.48, 9.6, 1.9, 1, 0, Math.PI, 0);
@@ -832,7 +892,7 @@ ambGeo.setAttribute('position', new THREE.BufferAttribute(ambPos, 3));
 const ambMat = new THREE.PointsMaterial({ color: 0xffb7d5, size: 0.17, map: softTex, transparent: true, opacity: 0.55, depthWrite: false });
 const ambPts = new THREE.Points(ambGeo, ambMat);
 scene.add(ambPts);
-const AMB_COLORS = [new THREE.Color(0xffb7d5), new THREE.Color(0xffc07a), new THREE.Color(0x9fe8ff), new THREE.Color(0x7fffe0)];
+const AMB_COLORS = [new THREE.Color(0xffb7d5), new THREE.Color(0xffffff), new THREE.Color(0x9fe8ff), new THREE.Color(0x7fffe0)];
 
 // ---------------------------------------------------------------- particles
 const particles = [];
@@ -877,7 +937,7 @@ function clearWorld() {
   animators.length = 0; windmillBlades.length = 0;
 }
 
-function biomeAt(dist) { return Math.floor(dist / BIOME_LEN) % 4; } // 0 canal, 1 farm, 2 metro, 3 fab
+function biomeAt(dist) { return Math.floor(dist / BIOME_LEN) % 4; } // 0 canal, 1 arctic DC, 2 metro, 3 fab
 
 function buildRowDecor(g, biome, rowIndex, r, zLocal) {
   if (biome === 0) {
@@ -915,33 +975,25 @@ function buildRowDecor(g, biome, rowIndex, r, zLocal) {
       }
     }
   } else if (biome === 1) {
-    // autumn farm row: orange wheat, dirt path, barns, windmills, sheep pens
-    plane(g, M.farmGround, 46, SEG, 0, 0.0, zLocal);
-    plane(g, M.farmPath, 5.4, SEG, 0, 0.03, zLocal);
-    for (const tx of [-0.95, 0.95]) plane(g, M.tireTrack, 0.42, SEG, tx, 0.045, zLocal);
+    // ---- Arctic Data Center: snowfield, ice road, server modules under aurora ----
+    plane(g, M.snowGround, 48, SEG, 0, 0.0, zLocal);
+    plane(g, M.iceRoad, 6.2, SEG, 0, 0.03, zLocal);
+    for (const tx of [-0.95, 0.95]) plane(g, M.iceTrack, 0.34, SEG, tx, 0.045, zLocal);
     for (const sx of [-1, 1]) {
-      if (r() < 0.55) makeTree(g, sx * (5 + r() * 3.5), zLocal + (r() - 0.5) * 9, [M.leafA, M.leafB, M.leafC], 0.9 + r() * 0.35);
-      if (r() < 0.45) makeFence(g, sx * 4.4, zLocal + (r() - 0.5) * 4, 3.5 + r() * 3);
-      if (r() < 0.25) makeHay(g, sx * (5.5 + r() * 3), zLocal + (r() - 0.5) * 8, r);
-      if (r() < 0.16) makePumpkin(g, sx * (3.8 + r() * 2), zLocal + (r() - 0.5) * 8, r);
-      if (r() < 0.4) makeSunflower(g, sx * (3.6 + r() * 1.2), zLocal + (r() - 0.5) * 9, sx, r);
+      if (r() < 0.85) makeSnowMound(g, sx * (4.3 + r() * 2.2), zLocal + (r() - 0.5) * 9, r);
+      if (r() < 0.65) makePine(g, sx * (5.2 + r() * 3.2), zLocal + (r() - 0.5) * 9, r);
+      if (r() < 0.45) makeIceCrystal(g, sx * (4.4 + r() * 2.4), zLocal + (r() - 0.5) * 8, r);
+      if (r() < 0.6) makeServerRack(g, sx * (7.2 + r() * 2), zLocal + (r() - 0.5) * 7, sx);
+      if (r() < 0.3) { const rk = put(g, G.ico, M.stoneWall, sx * (6 + r() * 4), 0.3, zLocal + (r() - 0.5) * 9, 1.6 + r(), 1 + r() * 0.6, 1.4 + r()); rk.rotation.y = r() * 3; }
+      if (r() < 0.16) makeIgloo(g, sx * 9.5, zLocal + (r() - 0.5) * 6, sx);
+      if (r() < 0.14) makeAntennaMast(g, sx * (8 + r() * 2), zLocal + (r() - 0.5) * 8, r);
+      if (r() < 0.28) makeLamp(g, sx * 4.6, zLocal + (r() - 0.5) * 8);
+      if (r() < 0.18) { const c = makeCrateStack(g, false); c.position.set(sx * 5.4, 0, zLocal + (r() - 0.5) * 7); }
     }
-    if (rowIndex % 13 === 5) makeBarn(g, rowIndex % 26 < 13 ? -11 : 11, zLocal, rowIndex % 26 < 13 ? -1 : 1);
-    else if (rowIndex % 17 === 8) makeWindmill(g, rowIndex % 34 < 17 ? -8.5 : 8.5, zLocal, rowIndex % 34 < 17 ? -1 : 1);
-    // sheep pen every ~15 rows
-    if (rowIndex % 15 === 10) {
-      const sx = rowIndex % 30 < 15 ? -1 : 1;
-      makeFence(g, sx * 7.5, zLocal - 2.5, 5, false);
-      makeFence(g, sx * 7.5, zLocal + 2.5, 5, false);
-      makeFence(g, sx * 5.2, zLocal, 5, true);
-      makeFence(g, sx * 9.8, zLocal, 5, true);
-      for (let i = 0; i < 6; i++) makeSheep(g, sx * (6 + r() * 3), zLocal + (r() - 0.5) * 4, r);
-    }
-    // farm arch every ~20 rows
-    if (rowIndex % 20 === 0) {
-      for (const sx of [-1, 1]) box(g, M.woodDark, 0.7, 4.4, 0.7, sx * 4.6, 2.2, zLocal);
-      box(g, M.woodDark, 10.4, 0.7, 0.7, 0, 4.4, zLocal);
-      makePumpkin(g, -4.6, zLocal + 0.8, r); makePumpkin(g, 4.6, zLocal + 0.8, r);
+    if (rowIndex % 7 === 3) makeCoolingFan(g, rowIndex % 14 < 7 ? -8.6 : 8.6, zLocal, rowIndex % 14 < 7 ? -1 : 1);
+    if (rowIndex % 9 === 5) {
+      for (const sx of [-1, 1]) makeIceCrystal(g, sx * 4.5, zLocal, r);
+      box(g, M.crystal, 9.6, 0.45, 0.45, 0, 3.4, zLocal);
     }
   } else if (biome === 2) {
     // ---- Intel Metro: neon avenue, glass towers with Intel adverts, monorail ----
@@ -1043,7 +1095,7 @@ function spawnRow(rowDist) {
     }
     for (const bl of blocked) {
       const roll = r();
-      if (biome === 2 && roll < 0.24) {
+      if ((biome === 1 || biome === 2) && roll < 0.24) {
         // Metro drone: flies at jump height — stay LOW to pass under it
         addEntity(makeDrone(new THREE.Group()), 'drone', LANES[bl], z,
           { lane: bl, r: 1.05, dir: r() < 0.5 ? -1 : 1, baseX: LANES[bl], seed: r() * 9, y: 1.35 });
@@ -1052,11 +1104,10 @@ function spawnRow(rowDist) {
         addEntity(makeSweeperBot(new THREE.Group()), 'sweeper', LANES[bl], z,
           { lane: bl, r: 1.0, baseX: LANES[bl], seed: r() * 9 });
       } else if (flood[bl] > 0.5 && roll < 0.72) {
-        addEntity(makeFlood(new THREE.Group(), biome === 3 ? M.coolant : M.flood), 'flood', LANES[bl], z, { lane: bl, r: 1.25 });
+        addEntity(makeFlood(new THREE.Group(), biome === 3 ? M.coolant : biome === 1 ? M.icePatch : M.flood), 'flood', LANES[bl], z, { lane: bl, r: 1.25 });
         S.garbageLevel[bl] = clamp(S.garbageLevel[bl] + 0.1, 0, 1);
       } else if (roll < 0.62) {
-        const maker = biome === 1 ? () => makeHayStackObstacle(new THREE.Group())
-          : biome >= 2 ? () => makeCrateStack(new THREE.Group(), biome === 3)
+        const maker = biome >= 1 ? () => makeCrateStack(new THREE.Group(), biome === 3)
           : () => makeGarbage(new THREE.Group());
         addEntity(maker(), 'garbage', LANES[bl], z, { lane: bl, r: 1.05 });
         S.garbageLevel[bl] = clamp(S.garbageLevel[bl] + 0.3, 0, 1);
@@ -1535,7 +1586,7 @@ function update(dt) {
   S.stormTimer -= dt;
   const stormByBiome = [
     ['🌧️ Storm surge — flood risk rising!', 0.9],
-    ['💨 Dust wind rising on the farm', 0.55],
+    ['❄️ Snow flurry — aurora skies, slippery ice!', 0.55],
     ['🌧️ Metro downpour — flood risk rising!', 0.7],
     ['🏭 Fab mist surge — coolant levels rising', 0.4],
   ];
@@ -1556,7 +1607,7 @@ function update(dt) {
     if (S.lastZone !== -1 && playing) {
       const chapters = [
         '🌸 District 1 · Canal City — clean the flooded drains!',
-        '🍂 District 2 · Harvest Farm — mind the tractors!',
+        '❄️ District 2 · Arctic Data Center — patrol drones at jump height, stay low!',
         '🌆 District 3 · Intel Metro — drones fly at jump height: stay grounded under them!',
         '🏭 District 4 · Chip Fab — dodge the sweeper bots!',
       ];
@@ -1752,13 +1803,13 @@ function update(dt) {
     S.nextTrainAt = S.distance + 2600 + Math.random() * 900;
     if (zoneNow === 0) spawnTrain();
   }
-  if (S.distance > S.nextTractorAt) {
-    S.nextTractorAt = S.distance + 1500 + Math.random() * 700;
-    if (zoneNow === 1) spawnTractor();
-  }
   if (S.distance > S.nextFlockAt) {
-    S.nextFlockAt = S.distance + 1900 + Math.random() * 800;
-    if (zoneNow === 1) spawnFlock();
+    // District 2 event: a patrol drone swoops across the ice road
+    S.nextFlockAt = S.distance + 1100 + Math.random() * 600;
+    if (zoneNow === 1) {
+      spawnDrone();
+      if (playing) showBanner('🛸 Patrol drone ahead — stay low!', 2200);
+    }
   }
   if (S.distance > (S.nextMonorailAt ?? 1e9)) {
     S.nextMonorailAt = S.distance + 1700 + Math.random() * 800;
@@ -1796,7 +1847,7 @@ function update(dt) {
   chipInner.scale.set(1.22 / Math.sqrt(Math.max(squash, 0.6) * stretch), 1.22 * squash * stretch, 1.22 / Math.sqrt(Math.max(squash, 0.6) * stretch));
   const blink = S.time < S.invulnUntil && Math.floor(S.time * 12) % 2 === 0;
   chipInner.visible = !blink;
-  thruster.scale.set(0.5, S.grounded ? 0.55 + Math.sin(S.time * 28) * 0.12 : 1.2, 0.5);
+  thruster.scale.set(0.5, S.grounded ? 0.36 + Math.sin(S.time * 28) * 0.08 : 0.85, 0.5);
   shieldBubble.visible = S.shield;
   if (S.shield) { const s = 1.75 + Math.sin(S.time * 5) * 0.09; shieldBubble.scale.set(s, s * 0.82, s); }
   playerLight.intensity = 2.6 + Math.min(S.level, 8) * 0.45;
@@ -1811,7 +1862,7 @@ function update(dt) {
 
   // --- atmosphere ---
   const rain = S.rain;
-  rainPts.material.opacity = rain * 0.75;
+  rainPts.material.opacity = rain * 0.75 * (biomeAt(S.distance) === 1 ? 0.15 : 1); // snow district: flurries, not rain streaks
   if (rain > 0.03) {
     const arr = rainGeo.attributes.position.array;
     for (let i = 0; i < RAIN_N; i++) {
@@ -1828,6 +1879,7 @@ function update(dt) {
   const desiredSky = new THREE.Color(BIOME_META[zoneAtm].sky).lerp(new THREE.Color(0x5f7589), rain * 0.85);
   scene.background.lerp(desiredSky, 1 - Math.exp(-dt * 1.6));
   scene.fog.color.copy(scene.background);
+  if (cloudMatRef) cloudMatRef.color.lerp(new THREE.Color(zoneAtm === 1 || zoneAtm === 3 ? 0x54687e : 0xffffff), 1 - Math.exp(-dt * 2));
   sun.position.set(S.px + 16, 27, 7);
   sun.target.position.set(S.px, 0, -12);
   sun.target.updateMatrixWorld();
@@ -1837,6 +1889,9 @@ function update(dt) {
   M.baseGround.color.lerp(new THREE.Color(BIOME_META[zoneAtm].ground), 1 - Math.exp(-dt * 2));
   // ambient particles: drift, wrap around the camera, tint per biome
   ambMat.color.lerp(AMB_COLORS[zoneAtm], 1 - Math.exp(-dt * 1.5));
+  ambMat.size = zoneAtm === 1 ? 0.3 : 0.17;
+  ambMat.opacity = zoneAtm === 1 ? 0.5 + rain * 0.45 : 0.55;
+  auroraGroup.visible = zoneAtm === 1;
   {
     const arr = ambGeo.attributes.position.array;
     for (let i = 0; i < AMB_N; i++) {
@@ -1932,7 +1987,7 @@ resetRun();            // attract mode behind the menu
 syncOptions();
 if (params.get('autostart') === '1' || demoMode) startGame();
 // Debug/testing hooks (used for screenshots & demo recording, harmless in play):
-//   ?dist=620  start at a given distance (farm biome, tunnel approaches, ...)
+//   ?dist=620  start at a given distance (Arctic DC, tunnel approaches, ...)
 //   ?storm=1   start inside a storm event
 if (params.has('dist')) {
   const d = parseFloat(params.get('dist'));
