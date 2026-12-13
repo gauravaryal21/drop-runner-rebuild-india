@@ -1,0 +1,13 @@
+{
+  "name": "drop-runner-rebuild-india",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Drop Runner — AI Remake (Track 2) of a classic marble runner for PS01 Rebuild India: Intelligent Cities. On-device Intel CPU AI.",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node --test",
+    "bench": "node tools/benchmark_ai.mjs",
+    "train": "python3 tools/train_model.py"
+  }
+}

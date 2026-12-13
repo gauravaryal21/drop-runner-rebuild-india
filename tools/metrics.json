@@ -1,0 +1,14 @@
+{
+  "architecture": "11 -> 16 (tanh) -> 4 (sigmoid)",
+  "parameters": 260,
+  "trainSamples": 20400,
+  "valSamples": 3600,
+  "valMAE_perOutput": {
+    "difficulty": 0.0043,
+    "floodL": 0.0052,
+    "floodC": 0.0037,
+    "floodR": 0.0033
+  },
+  "valMAE_mean": 0.0041,
+  "seed": 20261215
+}

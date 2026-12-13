@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Drop Runner — Rebuild India | Game for Good 2026</title>
+<meta name="description" content="A 3D marble-runner remake with an on-device Intel AI city director. Guide a smart-city sensor droplet through flooded canals and drought farms. PS01 Rebuild India + Track 2 AI Remake.">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>💧</text></svg>">
+</head>
+<body>
+<div id="scene" aria-label="3D game view"></div>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="hidden" aria-live="off">
+  <div class="card hud-left">
+    <div class="hud-score"><span id="hudScore">0</span><small>pts</small></div>
+    <div class="hud-row"><span>📍 <b id="hudDist">0</b> m</span><span>💧 Cleaned <b id="hudClean">0</b></span><span id="hudZone">Canal City</span></div>
+    <div class="bar-wrap" title="City resilience"><div class="bar-label"><span>🏙️ City resilience</span><span id="resPct">100%</span></div>
+      <div class="bar"><i id="resBar"></i></div></div>
+    <div class="bar-wrap" title="AI difficulty"><div class="bar-label"><span>🤖 AI difficulty</span><span id="diffPct">35%</span></div>
+      <div class="bar ai"><i id="diffBar"></i></div></div>
+  </div>
+
+  <div id="banner" class="hidden"></div>
+  <div id="toast" class="hidden"></div>
+
+  <div class="hud-buttons">
+    <button id="btnAI" class="icon-btn" aria-label="Toggle Intel AI panel" title="Intel AI panel (H)">🤖</button>
+    <button id="btnSound" class="icon-btn" aria-label="Toggle sound" title="Sound (M)">🔊</button>
+    <button id="btnPause" class="icon-btn" aria-label="Pause" title="Pause (P)">⏸️</button>
+    <button id="btnFull" class="icon-btn" aria-label="Fullscreen" title="Fullscreen">⛶</button>
+  </div>
+
+  <aside id="aiPanel" class="card">
+    <h3>🤖 Intel AI · City Director</h3>
+    <p id="aiDevice" class="ai-note">On-device CPU inference · no cloud</p>
+    <p id="aiModel" class="ai-note">model —</p>
+    <h4>Inputs (live)</h4><div id="aiInputs"></div>
+    <h4>Outputs — flood risk by lane</h4><div id="aiOutputs"></div>
+    <p id="aiStats" class="ai-note">decisions 0 · inference — ms</p>
+    <button id="btnBench" class="btn small">▶ Benchmark AI (3,000 inferences)</button>
+    <p id="benchResult" class="ai-note">Press to measure on this Intel CPU.</p>
+  </aside>
+
+  <div class="card speedo"><b id="hudSpeed">0</b><small> km/h</small></div>
+  <p class="keys-hint">← → steer · Space jump · ↓ brake · P pause · H AI panel · drag on touch</p>
+
+  <div id="touchUI">
+    <button id="tLeft" aria-label="Move left">◀</button>
+    <button id="tJump" aria-label="Jump">⬆</button>
+    <button id="tRight" aria-label="Move right">▶</button>
+    <button id="tBrake" aria-label="Brake">▼</button>
+  </div>
+</div>
+
+<!-- ============ START MENU ============ -->
+<section id="menu" class="overlay">
+  <div class="panel">
+    <div class="badges"><span class="badge saffron">Track 1 · PS01 Rebuild India: Intelligent Cities</span><span class="badge teal">Track 2 · AI Remake of a classic marble runner</span></div>
+    <h1>💧 Drop Runner</h1>
+    <p class="tagline">You are <b>Drop</b>, a smart-city sensor marble. Roll through a flooded canal city, then a drought-hit farm — the same two worlds as the reference marble-runner video, rebuilt as a city-resilience mission.</p>
+    <div class="mission-grid">
+      <div>🌊 <b>Beat the flood</b><br><small>The City AI predicts which lane floods next and warns you before you get there.</small></div>
+      <div>♻️ <b>Clean the drains</b><br><small>Collect clean-water data orbs, dodge garbage blockages, keep City Resilience alive.</small></div>
+      <div>🤖 <b>An AI director adapts</b><br><small>A trained neural net watches your crashes &amp; pickups and retunes speed + obstacles (all on your Intel CPU).</small></div>
+      <div>🐔 <b>Living world</b><br><small>Train on the embankment, tractors crossing the farm road, flocking chickens that scatter as you approach.</small></div>
+    </div>
+    <div class="controls-grid">
+      <span><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> steer</span>
+      <span><kbd>Space</kbd> / <kbd>W</kbd> jump (ramps launch you!)</span>
+      <span><kbd>↓</kbd> / <kbd>S</kbd> brake</span>
+      <span>📱 drag to steer, tap ⬆ to jump · 🎮 gamepad works</span>
+    </div>
+    <fieldset class="options">
+      <legend>Accessibility &amp; assist</legend>
+      <label><input type="checkbox" id="optAssist"> Speed assist (gentler top speed)</label>
+      <label><input type="checkbox" id="optContrast"> High-contrast hazards</label>
+      <label><input type="checkbox" id="optLarge"> Large HUD text</label>
+      <label><input type="checkbox" id="optCalm"> Calm mode (no flashing banners)</label>
+    </fieldset>
+    <button id="btnStart" class="btn big">▶ Start rolling</button>
+    <p class="fineprint">Runs 100% on-device in the browser — built &amp; benchmarked for Intel-powered Windows PCs (Intel CPU inference dashboard in-game, press <kbd>H</kbd>). Inspired by <code>reference_game.mp4</code>: canal town → tunnel → autumn farm, chevron ramps, rolling ball. Behind this menu: attract mode, the AI playing by itself.</p>
+  </div>
+</section>
+
+<!-- ============ PAUSE ============ -->
+<section id="pauseMenu" class="overlay hidden">
+  <div class="panel narrow">
+    <h2>⏸️ Paused</h2>
+    <p class="tagline">The city waits for no one… well, except now.</p>
+    <button id="btnResume" class="btn big">▶ Resume</button>
+    <button id="btnRestart1" class="btn ghost">↻ Restart run</button>
+    <button id="btnMenu1" class="btn ghost">⌂ Main menu</button>
+  </div>
+</section>
+
+<!-- ============ GAME OVER ============ -->
+<section id="overMenu" class="overlay hidden">
+  <div class="panel">
+    <h2>🏙️ Run over — city report</h2>
+    <p class="tagline" id="overBlurb">The drains won this time.</p>
+    <div id="finalStats" class="stats-grid"></div>
+    <button id="btnAgain" class="btn big">↻ Roll again</button>
+    <button id="btnCopy" class="btn ghost">⧉ Copy result text</button>
+    <button id="btnMenu2" class="btn ghost">⌂ Main menu</button>
+    <p class="fineprint" id="copyNote"></p>
+  </div>
+</section>
+
+<noscript><p style="padding:2rem;color:#fff">Drop Runner needs JavaScript (and WebGL) to run.</p></noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
