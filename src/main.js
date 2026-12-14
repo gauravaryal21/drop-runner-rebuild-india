@@ -1441,7 +1441,7 @@ function spawnRow(rowDist) {
     }
     if (!S.rampHintShown && S.mode === 'playing') {
       S.rampHintShown = true;
-      showToast('🟨 Ride the chevron ramp for airtime + Core Cells!');
+      showToast('Nice — ramps launch you into the air for bonus Core Cells!');
     }
     return;
   }
@@ -1517,20 +1517,20 @@ function spawnTrain() {
   train.position.set(-7.4, 0.28, VIEW_Z - 30);
   const e = addEntity(train, 'train', -7.4, VIEW_Z - 30, { r: 0, selfSpeed: 15 });
   e.obj.position.x = -7.4;
-  if (S.mode === 'playing') showBanner('🚆 Embankment train passing on your left', 2200);
+  if (S.mode === 'playing') showBanner('A train is passing on the embankment to your left.', 2200);
 }
 function spawnMonorail() {
   const train = makeTrain(true);
   train.position.set(0, 7.65, VIEW_Z - 40);
   addEntity(train, 'monorail', 0, VIEW_Z - 40, { r: 0, selfSpeed: 24 });
-  if (S.mode === 'playing') showBanner('🚝 Intel Metro monorail overhead', 2000);
+  if (S.mode === 'playing') showBanner('🚝 The Metro monorail is passing overhead.', 2000);
 }
 function spawnTractor() {
   const fromLeft = Math.random() < 0.5;
   const t = makeTractor(new THREE.Group());
   const e = addEntity(t, 'tractor', fromLeft ? -9.5 : 9.5, -72, { r: 1.7, dir: fromLeft ? 1 : -1, selfSpeed: 0 });
   e.obj.rotation.y = fromLeft ? Math.PI / 2 : -Math.PI / 2;
-  if (S.mode === 'playing') showBanner('🚜 Tractor crossing ahead — time it!', 2400);
+  if (S.mode === 'playing') showBanner('🚜 Careful — a tractor is crossing the road!', 2400);
 }
 function spawnTrainCrossing() {
   const dir = Math.random() < 0.5 ? 1 : -1;
@@ -1538,7 +1538,7 @@ function spawnTrainCrossing() {
   const e = addEntity(train, 'trainx', dir > 0 ? -30 : 30, -66, { r: 0, dir, selfSpeed: 0 });
   e.obj.rotation.y = dir > 0 ? 0 : Math.PI;
   SoundFX.horn();
-  if (S.mode === 'playing') showBanner('🚆 Train! Brake ↓ to wait, jump the low flatcar 🟩, or thread a gap!', 3000);
+  if (S.mode === 'playing') showBanner('🚆 A train is crossing! Brake to wait, jump the low flatcar, or slip through a gap.', 3200);
 }
 function spawnBoostPad(z = -42, x = 0) {
   addEntity(makeBoostPad(new THREE.Group()), 'boost', x, z, { r: 1.2 });
@@ -1566,7 +1566,7 @@ function spawnFlock() {
     scene.add(mesh);
     birds.push(b);
   }
-  if (S.mode === 'playing') showToast('🐔 Chickens crossing — they scatter, ride through gently');
+  if (S.mode === 'playing') showToast('🐔 Chickens ahead — they will scatter as you get close.');
 }
 
 // ---------------------------------------------------------------- input
@@ -1700,6 +1700,7 @@ function resetRun() {
   }
   updateHUD(true);
 }
+let coachDone = false;
 function startGame() {
   SoundFX.ensure();
   SoundFX.startMusic();
@@ -1712,7 +1713,13 @@ function startGame() {
   $('overMenu').classList.add('hidden');
   $('winMenu').classList.add('hidden');
   $('hud').classList.remove('hidden');
-  showBanner('⚡ Hover! Collect Core Energy — 🏁 finish at 2750 m', 2600);
+  showBanner('Off you go! Collect Core Energy and race to the checkered flags 🏁', 2800);
+  if (!coachDone) {
+    coachDone = true;
+    setTimeout(() => { if (S.mode === 'playing') showToast('Steer with ← and → — or just drag on touch screens 🙂', 3800); }, 3200);
+    setTimeout(() => { if (S.mode === 'playing') showToast('Press Space (or tap Jump) to hop — ramps send you flying!', 3800); }, 7600);
+    setTimeout(() => { if (S.mode === 'playing') showToast('Collect Core Cells to build a combo — and mind your hearts!', 3800); }, 12000);
+  }
 }
 function toMenu() {
   SoundFX.stopMusic();
@@ -1724,9 +1731,9 @@ function toMenu() {
 function statsHTML() {
   const elapsed = `${Math.floor(S.time / 60)}:${String(Math.floor(S.time % 60)).padStart(2, '0')}`;
   return [
-    [`${Math.floor(S.distance).toLocaleString()} m`, elapsed],
+    [`${Math.floor(S.distance).toLocaleString()} m`, `in ${elapsed}`],
     [S.score.toLocaleString(), 'points'],
-    [S.cleaned, `⚡ Core Cells · 🔥 x${S.bestCombo}`],
+    [S.cleaned, `Core Cells collected · best combo x${S.bestCombo}`],
   ].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
 }
 function rankFor() {
@@ -1740,7 +1747,7 @@ function winRun() {
   S.score += 500;
   burst(S.px, 2, -2, 30, 5, 7);
   SoundFX.win();
-  showBanner('🏆 CITY SAVED — you crossed the Intel City Gate!', 3600);
+  showBanner('🎉 You made it! Chip crossed the finish gate!', 3400);
   setTimeout(() => {
     if (S.mode !== 'won') return;
     $('winRank').textContent = rankFor();
@@ -1753,7 +1760,7 @@ function continueEndless() {
   S.mode = 'playing';
   S.rainTarget = 0; S.stormTimer = 14;
   SoundFX.ensure(); SoundFX.startMusic();
-  showBanner('∞ ENDLESS MODE — keep the streak alive!', 3000);
+  showBanner('Endless mode — how far can you go? Keep it up! ∞', 3000);
 }
 function gameOver() {
   if (S.mode !== 'playing') return;
@@ -1766,10 +1773,10 @@ function gameOver() {
     if (S.mode !== 'over' || S.overShown) return;
     S.overShown = true;
     $('overBlurb').textContent = S.distance > 2400
-      ? 'So close to the Intel City Gate — Chip overheated in the final stretch. One more run!'
+      ? 'So close to the finish gate — Chip overheated right at the end. One more try?'
       : S.distance > 1200
-        ? 'Deep into the districts — the city engineers salute you. One more run!'
-        : 'Chip overheated! Fly again and beat your distance.';
+        ? 'You made it deep into the districts before overheating. Chip gave it everything!'
+        : 'Chip overheated — don\'t worry, have another go and beat your distance.';
     $('finalStats').innerHTML = statsHTML();
     $('overMenu').classList.remove('hidden');
   }, 900);
@@ -1821,10 +1828,10 @@ function pruneEvents() {
 function rate(kind, scale) { return clamp(S.events[kind].length / scale, 0, 1); }
 
 const CRASH_MSGS = {
-  barrier: '💥 Barrier! Jump it — or dodge the lane',
-  drone: '🛸 Too high! Drones patrol jump height — stay grounded',
-  tractor: '🚜 Tractor! Time the crossing',
-  train: '🚆 Train! Brake (↓) and let it pass',
+  barrier: 'Ouch! That barrier cost a heart — try jumping it next time!',
+  drone: 'Careful! Drones fly at jumping height, so stay low underneath them.',
+  tractor: 'Careful — a tractor is crossing!',
+  train: 'That was the train! Next time, brake and let it pass.',
 };
 function crash(kind) {
   if (S.mode === 'menu' || demoMode) return;
@@ -1834,8 +1841,8 @@ function crash(kind) {
     S.shield = false;
     burst(S.px, 0.8, -0.5, 18, 3, 5);
     SoundFX.tone(520, 0.25, 'triangle', 0.2);
-    showToast('🛡️ Shield absorbed the hit!');
-    spawnPopup('SHIELD SAVED YOU', 'gold');
+    showToast('Phew! Your shield took that hit for you. 🛡️');
+    spawnPopup('Shield saved you!', 'gold');
     return;
   }
   S.crashSlowUntil = S.time + 1.6;
@@ -1845,8 +1852,8 @@ function crash(kind) {
   S.shake = 0.5;
   burst(S.px, 0.7, -0.5, 14, 3, 4);
   SoundFX.crash();
-  showToast(CRASH_MSGS[kind] || '💥 Crash! −1 ❤️');
-  spawnPopup('💔 −1 HEART', 'bad');
+  showToast(CRASH_MSGS[kind] || 'Ouch! That cost Chip a heart.');
+  spawnPopup('Ouch! −1 heart', 'bad');
   updateHUD(true);
   if (S.resilience <= 0) gameOver();
 }
@@ -1895,14 +1902,14 @@ function checkMissions() {
       S.missionsDone[m.id] = true;
       S.score += m.reward;
       SoundFX.powerup();
-      showToast(`🎯 Mission complete: ${m.label} (+${m.reward})`);
+      showToast(`Mission complete: ${m.label} (+${m.reward} points) 🎉`);
       spawnPopup(`+${m.reward} MISSION`, 'gold');
     }
   }
   const lvl = 1 + Math.floor(S.cleaned / 10);
   if (lvl > S.level) {
     S.level = lvl;
-    showToast(`⬆️ Level ${lvl}! Chip core burning brighter`);
+    showToast(`Level ${lvl} reached — Chip's core is burning brighter!`);
     SoundFX.levelup();
     spawnPopup(`LEVEL ${lvl}`, 'gold');
     burst(S.px, 1, 0, 16, 3, 5);
@@ -1936,11 +1943,11 @@ function update(dt) {
   // --- storm cycle ---
   S.stormTimer -= dt;
   const stormByBiome = [
-    ['🌧️ Harbor storm — flood risk rising!', 0.85],
-    ['❄️ Snow flurry — aurora skies, slippery ice!', 0.55],
-    ['🌧️ Metro downpour — flood risk rising!', 0.7],
-    ['🏭 Fab mist surge — coolant levels rising', 0.4],
-    ['☄️ Solar storm — quantum fields surging!', 0.5],
+    ['Oh no, a storm is rolling in over the harbor — puddles ahead!', 0.85],
+    ['Brrr — a snow flurry is picking up. The ice is slippery!', 0.55],
+    ['Rain over Metro — watch out for flooded lanes!', 0.7],
+    ['A mist surge in the Fab — coolant puddles are rising.', 0.4],
+    ['A solar storm crackles over the Lab — stay sharp!', 0.5],
   ];
   if (S.rainTarget === 0 && S.stormTimer <= 0) {
     const st = stormByBiome[biomeAt(S.distance)];
@@ -1958,11 +1965,11 @@ function update(dt) {
   if (zoneRaw !== S.lastZone) {
     if (S.lastZone !== -1 && playing) {
       const chapters = [
-        '🌃 District 1 · Neon Docks — mind the patrol drones!',
-        '❄️ District 2 · Arctic Data Center — patrol drones at jump height, stay low!',
-        '🌆 District 3 · Intel Metro — drones fly at jump height: stay grounded under them!',
-        '🏭 District 4 · Chip Fab — dodge the sweeper bots!',
-        '🚀 District 5 · Orbital Quantum Lab — lasers, sweepers, almost home!',
+        '🌃 Welcome to the Neon Docks — mind the patrol drones!',
+        '❄️ Welcome to the Arctic Data Center — nice and chilly up here!',
+        '🌆 Welcome to Intel Metro — stay low under the drones!',
+        '🏭 Welcome to the Chip Fab — mind the sweeper robots!',
+        '🚀 Welcome to the Orbital Lab — nearly there, just one last stretch!',
       ];
       showBanner(chapters[zoneRaw], 3400);
       SoundFX.setBiome(zoneRaw);
@@ -1973,14 +1980,14 @@ function update(dt) {
   if (!S.finished && S.distance > WIN_DIST - 280 && S.distance < WIN_DIST) {
     if (!S.finalStormWarned) {
       S.finalStormWarned = true;
-      if (playing) showBanner('⛈️ FINAL STORM — hold on to the Intel City Gate!', 3400);
+      if (playing) showBanner('Here comes the final storm — hold on, the finish is just ahead! ⛈️', 3400);
     }
     S.rainTarget = 0.95; S.stormEnd = S.time + 999;
   }
   if (!S.finishSpawned && S.distance > WIN_DIST - 70) {
     S.finishSpawned = true;
     addEntity(makeFinishGate(new THREE.Group()), 'finish', 0, -70, { r: 0 });
-    if (playing) showBanner('🏁 THE INTEL CITY GATE — 70 m!', 2600);
+    if (playing) showBanner('The finish gate is just ahead — follow the checkered flags! 🏁', 2800);
   }
   if (!S.finished && S.distance >= WIN_DIST && S.mode === 'playing') winRun();
   if (S.mode === 'won' && Math.random() < dt * 6) {
@@ -2139,11 +2146,11 @@ function update(dt) {
         burst(e.x, e.obj.position.y, e.z, 14, 3, 4);
         if (e.power === 'shield') {
           if (playing) { S.shield = true; S.score += 25; }
-          showToast('🛡️ Intel shield online — absorbs one crash!');
+          showToast('Shield on! It will protect you from one crash. 🛡️');
           spawnPopup('SHIELD +25', 'gold');
         } else {
           if (playing) { S.magnetUntil = S.time + 10; S.score += 25; }
-          showToast('🧲 Magnet cores active for 10s!');
+          showToast('Magnet on! Core Cells will fly to you for a little while. 🧲');
           spawnPopup('MAGNET +25', 'gold');
         }
         SoundFX.powerup();
@@ -2155,7 +2162,7 @@ function update(dt) {
       if ((e.kind === 'garbage' || e.kind === 'barrier' || e.kind === 'sweeper') && !e.hit && Math.abs(dx) < 1.75 && playing) {
         S.nearMisses++; pushEvent('near'); S.score += 5;
         SoundFX.nearMiss();
-        if (S.nearMisses % 3 === 0) showToast('😮 Near miss! +5');
+        if (S.nearMisses % 3 === 0) showToast('Close one! +5 points 😮');
       }
     }
   }
@@ -2172,7 +2179,7 @@ function update(dt) {
     if (b.hitCd <= 0 && Math.abs(dx) < 0.75 && Math.abs(b.z) < 0.9 && S.grounded) {
       b.hitCd = 1.2; b.hop = 1; SoundFX.squawk();
       burst(b.x, 0.7, b.z, 7, 2, 3);
-      if (playing) { S.score += 2; showToast('🐔 Boop! Chicken scattered (+2)'); }
+      if (playing) { S.score += 2; showToast('Boop! The chicken scattered. (+2 points)'); }
     }
     b.mesh.position.set(b.x, Math.abs(Math.sin(S.time * 9 + b.seed)) * 0.08 + b.hop * 0.7, b.z);
     b.mesh.rotation.y = Math.atan2(b.vx, Math.max(-3, Math.min(3, b.vz)) || 0.01);
@@ -2192,7 +2199,7 @@ function update(dt) {
       if (Math.random() < 0.55) spawnTrainCrossing();
       else {
         spawnDrone();
-        if (playing) showBanner('🛸 Dock patrol drone ahead — stay low!', 2200);
+        if (playing) showBanner('A patrol drone is ahead — stay low and slip underneath it!', 2600);
       }
     }
   }
@@ -2201,7 +2208,7 @@ function update(dt) {
     S.nextFlockAt = S.distance + 1100 + Math.random() * 600;
     if (zoneNow === 1) {
       spawnDrone();
-      if (playing) showBanner('🛸 Patrol drone ahead — stay low!', 2200);
+      if (playing) showBanner('A patrol drone is ahead — stay low and slip underneath it!', 2600);
     }
   }
   if (S.distance > (S.nextMonorailAt ?? 1e9)) {
@@ -2324,12 +2331,12 @@ function updateHUD(force) {
   $('hudDist').textContent = Math.floor(S.distance).toLocaleString();
   $('hudClean').textContent = S.cleaned;
   $('hudZone').textContent = BIOME_META[biomeAt(S.distance)].name + (S.finished ? ' ∞' : '');
-  $('hudLevel').textContent = 'Lv ' + S.level + (S.shield ? ' 🛡️' : S.time < S.magnetUntil ? ' 🧲' : '');
+  $('hudLevel').textContent = 'Level ' + S.level + (S.shield ? ' 🛡️' : S.time < S.magnetUntil ? ' 🧲' : '');
   {
     const badge = $('comboBadge');
     if (S.combo >= 2 && S.time < S.comboUntil) {
       badge.classList.remove('hidden');
-      $('comboTxt').textContent = 'x' + comboMult() + ` (${S.combo})`;
+      $('comboTxt').textContent = `${S.combo} in a row · x${comboMult()} combo`;
     } else badge.classList.add('hidden');
     const jf = $('journeyFill');
     if (jf) jf.style.width = clamp(S.distance / WIN_DIST * 100, 0, 100) + '%';
@@ -2339,7 +2346,7 @@ function updateHUD(force) {
     const lost = S._heartsShown !== undefined && hearts < S._heartsShown;
     S._heartsShown = hearts;
     const el = $('hearts');
-    el.textContent = '❤️'.repeat(hearts) + '🖤'.repeat(5 - hearts);
+    $('heartsIcons').textContent = '❤️'.repeat(hearts) + '🖤'.repeat(5 - hearts);
     if (lost) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
   }
   $('hudSpeed').textContent = Math.round(S.speed * 3.6);
@@ -2357,13 +2364,13 @@ function resize() {
 function applyQuality() {
   if (qualityLevel === 1) {
     useBloom = false;
-    if (S.mode === 'playing' && !qualityToastShown) { qualityToastShown = true; showToast('⚙️ Graphics auto-tuned: bloom off for smooth FPS'); }
+    if (S.mode === 'playing' && !qualityToastShown) { qualityToastShown = true; showToast('Graphics adjusted automatically so the game stays smooth.'); }
   } else if (qualityLevel === 2) {
     sun.castShadow = false;
     scene.environment = null;
     renderer.setPixelRatio(1);
     if (composer) composer.setSize(innerWidth, innerHeight);
-    if (S.mode === 'playing' && !qualityToastShown) { qualityToastShown = true; showToast('⚙️ Graphics auto-tuned for smooth FPS'); }
+    if (S.mode === 'playing' && !qualityToastShown) { qualityToastShown = true; showToast('Graphics adjusted automatically so the game stays smooth.'); }
   }
 }
 addEventListener('resize', resize);

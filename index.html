@@ -16,9 +16,9 @@
   <div class="card hud-left">
     <img class="hud-logo" src="assets/intellogo.png" alt="Intel">
     <div class="hud-score"><span id="hudScore">0</span><small>pts</small></div>
-    <div class="hud-row"><span>📍 <b id="hudDist">0</b> m</span><span>⚡ Cores <b id="hudClean">0</b></span><span id="hudZone">Neon Docks</span><span id="hudLevel" class="lvl">Lv 1</span></div>
-    <div id="comboBadge" class="hidden">🔥 <span id="comboTxt">x2</span> COMBO</div>
-    <div id="hearts" title="Chip integrity">❤️❤️❤️❤️❤️</div>
+    <div class="hud-row"><span>Distance <b id="hudDist">0</b> m</span><span>Core Energy <b id="hudClean">0</b></span><span id="hudZone">Neon Docks</span><span id="hudLevel" class="lvl">Level 1</span></div>
+    <div id="comboBadge" class="hidden">🔥 <span id="comboTxt">2 in a row</span></div>
+    <div id="hearts" title="Chip health"><span class="hearts-label">Health</span><span id="heartsIcons">❤️❤️❤️❤️❤️</span></div>
   </div>
 
   <div id="banner" class="hidden"></div>
@@ -40,14 +40,14 @@
   </div>
 
 
-  <div class="card speedo"><b id="hudSpeed">0</b><small> km/h</small></div>
-  <p class="keys-hint">← → steer · Space jump · ↓ brake · P pause · drag on touch</p>
+  <div class="card speedo"><small>Speed </small><b id="hudSpeed">0</b><small> km/h</small></div>
+  <p class="keys-hint">Steer with ← → , jump with Space, and brake with ↓ to slow down. On touch screens, drag to steer and tap to jump.</p>
 
   <div id="touchUI">
-    <button id="tLeft" aria-label="Move left">◀</button>
-    <button id="tJump" aria-label="Jump">⬆</button>
-    <button id="tRight" aria-label="Move right">▶</button>
-    <button id="tBrake" aria-label="Brake">▼</button>
+    <button id="tLeft" aria-label="Move left">Left</button>
+    <button id="tJump" aria-label="Jump">Jump</button>
+    <button id="tRight" aria-label="Move right">Right</button>
+    <button id="tBrake" aria-label="Brake">Brake</button>
   </div>
 </div>
 
@@ -56,13 +56,13 @@
   <div class="panel menu-panel">
     <div class="intel-strip"><img class="intel-logo-img" src="assets/intellogo.png" alt="Intel"><span>GAME FOR GOOD 2026</span></div>
     <h1>⚡ Drop Runner</h1>
-    <p class="tagline">Pilot <b>Chip</b>, the Intel Core racer, through 5 neon districts.</p>
+    <p class="tagline">Hi there! You're <b>Chip</b>, a little Intel chip with a big job — race through five neon districts and reach the checkered-flag finish.</p>
     <div class="howto">
       <div>🏁 <b>Finish:</b> follow the checkered flags to the gate at 2750 m</div>
       <div>⚡ <b>Collect</b> Core Cells · 🚀 hit <b>boost pads</b> to smash crates</div>
       <div>❤️ <b>Crashes cost a heart</b> — puddles only slow you down</div>
     </div>
-    <button id="btnStart" class="btn big">▶ PLAY</button>
+    <button id="btnStart" class="btn big">▶ Start driving</button>
     <p class="controls-line"><kbd>←</kbd><kbd>→</kbd> steer · <kbd>Space</kbd> jump · <kbd>↓</kbd> brake · 📱 drag & tap</p>
     <div class="opt-row">
       <label><input type="checkbox" id="optAssist"> Gentler speed</label>
@@ -76,11 +76,11 @@
 <section id="pauseMenu" class="overlay hidden">
   <div class="panel narrow">
     <div class="intel-strip"><img class="intel-logo-img" src="assets/intellogo.png" alt="Intel"><span>PAUSED</span></div>
-    <h2>⏸️ Paused</h2>
-    <p class="tagline">The city waits for no one… well, except now.</p>
-    <button id="btnResume" class="btn big">▶ Resume</button>
-    <button id="btnRestart1" class="btn ghost">↻ Restart run</button>
-    <button id="btnMenu1" class="btn ghost">⌂ Main menu</button>
+    <h2>⏸️ Taking a breather</h2>
+    <p class="tagline">No rush at all — jump back in whenever you're ready.</p>
+    <button id="btnResume" class="btn big">▶ Keep playing</button>
+    <button id="btnRestart1" class="btn ghost">↻ Restart from the beginning</button>
+    <button id="btnMenu1" class="btn ghost">⌂ Back to the main menu</button>
   </div>
 </section>
 
@@ -88,24 +88,24 @@
 <section id="overMenu" class="overlay hidden">
   <div class="panel narrow end-panel">
     <div class="intel-strip"><img class="intel-logo-img" src="assets/intellogo.png" alt="Intel"><span>GAME OVER</span></div>
-    <h2>💥 Game Over</h2>
+    <h2>💥 Oh no — Chip overheated</h2>
     <p class="tagline" id="overBlurb">Chip overheated this time.</p>
     <div id="finalStats" class="stats-grid"></div>
     <button id="btnAgain" class="btn big">↻ Try again</button>
-    <button id="btnMenu2" class="btn ghost">⌂ Menu</button>
+    <button id="btnMenu2" class="btn ghost">⌂ Back to the main menu</button>
   </div>
 </section>
 <!-- ============ WIN ============ -->
 <section id="winMenu" class="overlay hidden">
   <div class="panel narrow end-panel">
     <div class="intel-strip"><img class="intel-logo-img" src="assets/intellogo.png" alt="Intel"><span>CITY SAVED!</span></div>
-    <h2>🏆 You win!</h2>
+    <h2>🎉 You did it!</h2>
     <div id="winRank">B</div>
-    <p class="tagline" id="winBlurb">Chip crossed the checkered-flag finish gate.</p>
+    <p class="tagline" id="winBlurb">Chip made it to the checkered-flag finish. Thanks for playing — want to go again?</p>
     <div id="winStats" class="stats-grid"></div>
     <button id="btnWinAgain" class="btn big">↻ Play again</button>
-    <button id="btnContinue" class="btn ghost">∞ Endless mode</button>
-    <button id="btnWinMenu" class="btn ghost">⌂ Menu</button>
+    <button id="btnContinue" class="btn ghost">∞ Keep going (endless)</button>
+    <button id="btnWinMenu" class="btn ghost">⌂ Back to the main menu</button>
   </div>
 </section>
 <noscript><p style="padding:2rem;color:#fff">Drop Runner needs JavaScript (and WebGL) to run.</p></noscript>

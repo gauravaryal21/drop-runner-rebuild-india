@@ -55,7 +55,7 @@ body.calm #banner{animation:none}
 #toast{position:absolute; top:26%; left:50%; transform:translateX(-50%); background:var(--panel2); color:var(--txt);
   font-weight:700; padding:9px 18px; border-radius:99px; border:1px solid var(--line); white-space:nowrap}
 #touchUI{position:absolute; left:0; right:0; bottom:64px; display:none; justify-content:space-between; padding:0 18px; pointer-events:none}
-#touchUI button{pointer-events:auto; width:66px; height:66px; border-radius:50%; font-size:1.5rem;
+#touchUI button{pointer-events:auto; min-width:66px; height:66px; padding:0 12px; border-radius:99px; font-size:.85rem; font-weight:700;
   background:var(--panel); color:var(--txt); border:1px solid var(--line)}
 #tJump{background:var(--teal-d)}
 @media (pointer:coarse){ #touchUI{display:flex} .keys-hint{display:none} }
@@ -114,6 +114,7 @@ kbd{background:rgba(255,255,255,.14); border:1px solid var(--line); border-botto
 .hud-logo{width:34px; height:34px; border-radius:8px; float:right; margin:1px 0 0 8px}
 .lvl{background:#0068b5; color:#fff; border-radius:99px; padding:1px 8px; font-weight:800}
 #hearts{font-size:1.05rem; letter-spacing:.14em; margin-top:3px; text-shadow:0 1px 4px rgba(0,0,0,.5)}
+.hearts-label{font-size:.72rem; letter-spacing:.08em; text-transform:uppercase; color:var(--mut); margin-right:8px; text-shadow:none}
 #hearts.hit{animation:heartPop .4s ease-out}
 @keyframes heartPop{40%{transform:scale(1.4); filter:brightness(2) saturate(2)}}
 body.calm #hearts.hit{animation:none}
