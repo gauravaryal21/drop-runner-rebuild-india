@@ -98,7 +98,8 @@ with real collision — dodge it three ways: brake (↓) and let it pass, **jump
 the low flatcar** (marked with a bouncing green arrow), or thread a coupling gap.
 **Boost pads** (⚡ chevron pads) speed Chip up for 2.6 s — while boosting you
 **smash through** crates and barriers for bonus points.
-Collect ⚡ Core Cells to charge the city; every 30 cells repairs +1 ❤️.
+Collect ⚡ Core Cells to charge the city (no passive healing — hearts only
+come back from rare shield pickups protecting you, so drive carefully).
 Crashes cost exactly **1 heart**; puddles only slow you.
 
 ## The AI (honest notes)
@@ -215,7 +216,10 @@ Per the problem statement, submit **before the deadline**:
 - `tests/`, `tools/` — unit tests, training, benchmarks, OpenVINO export
 
 All art is procedural/low-poly generated in code (canvas textures for brick,
-chevrons, wheat, train livery) — no external assets to license.
+chevrons, wheat, train livery). The **official Intel logo** (`assets/intel-logo-*.svg`,
+from Wikimedia Commons) is used in the menu/win strips and stamped onto Chip’s
+die, billboards, crates and the finish banner. Intel and the Intel logo are
+trademarks of Intel Corporation; shown here for the Game for Good 2026 event.
 
 ## Known limitations / future work
 

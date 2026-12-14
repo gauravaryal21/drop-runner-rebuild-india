@@ -110,10 +110,12 @@ kbd{background:rgba(255,255,255,.14); border:1px solid var(--line); border-botto
 /* ---------- Intel branding, journey, combo, popups, win ---------- */
 .intel-strip{display:flex; align-items:center; gap:10px; background:#0068b5; color:#fff; border-radius:12px;
   padding:8px 14px; font-size:.72rem; font-weight:800; letter-spacing:.14em; margin-bottom:12px; flex-wrap:wrap}
-.intel-logo{background:#fff; color:#0068b5; font-size:1.05rem; font-weight:900; font-style:italic;
-  padding:2px 12px 4px; border-radius:99px; letter-spacing:.02em; line-height:1}
+.intel-logo-img{height:22px; width:auto; background:#fff; border-radius:8px; padding:3px 10px}
 .lvl{background:#0068b5; color:#fff; border-radius:99px; padding:1px 8px; font-weight:800}
 #hearts{font-size:1.05rem; letter-spacing:.14em; margin-top:3px; text-shadow:0 1px 4px rgba(0,0,0,.5)}
+#hearts.hit{animation:heartPop .4s ease-out}
+@keyframes heartPop{40%{transform:scale(1.4); filter:brightness(2) saturate(2)}}
+body.calm #hearts.hit{animation:none}
 #comboBadge{display:inline-block; margin-top:2px; background:#ff7a1a; color:#2b1200; font-weight:900;
   border-radius:99px; padding:3px 12px; font-size:.8rem; animation:comboPop .18s ease-out}
 @keyframes comboPop{50%{transform:scale(1.25)}}

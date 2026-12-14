@@ -32,7 +32,7 @@ const BIOME_LEN = 550;          // metres per biome stretch
 const WIN_DIST = BIOME_LEN * 5; // cross the Intel City Gate at 2750 m to win
 const BIOME_META = [
   { name: '🌃 Neon Docks', sky: 0x39526e, ground: 0x2c3e50 },
-  { name: '❄️ Arctic Data Center', sky: 0x19304a, ground: 0xdcecf5 },
+  { name: '❄️ Arctic Data Center', sky: 0x19304a, ground: 0xa9bfd4 },
   { name: '🌆 Intel Metro', sky: 0xaedcf7, ground: 0x5a6a78 },
   { name: '🏭 Chip Fab', sky: 0x21455e, ground: 0x16222e },
   { name: '🚀 Orbital Quantum Lab', sky: 0x0b1026, ground: 0x111827 },
@@ -453,10 +453,10 @@ const metroTrainTex = canvasTex(512, 128, (g, w, h) => {
   for (let x = 16; x < w - 30; x += 42) g.fillRect(x, 18, 30, 34);
 });
 const snowTex = canvasTex(256, 256, (g, w, h) => {
-  g.fillStyle = '#e9f3f9'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#c3d5e6'; g.fillRect(0, 0, w, h);
   const r = mulberry32(67);
   for (let i = 0; i < 1600; i++) {
-    g.fillStyle = r() < 0.5 ? '#ffffff' : '#d3e7f4';
+    g.fillStyle = r() < 0.5 ? '#dbe9f4' : '#aec6da';
     g.fillRect(r() * w, r() * h, 2.5, 2.5);
   }
   g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.5;
@@ -550,7 +550,7 @@ const M = {
   sheep: std(0xf4f1e8, { roughness: 1, flatShading: true }), sheepHead: std(0x3a3430),
   chicken: std(0xf7f4ec, { flatShading: true, roughness: 0.9 }), beak: std(0xff9f2e),
   comb: std(0xe23b3b),
-  droplet: std(0x35b6ff, { emissive: 0x1b8fe0, emissiveIntensity: 1.5, roughness: 0.2 }),
+  droplet: std(0x35b6ff, { emissive: 0x1b8fe0, emissiveIntensity: 1.05, roughness: 0.2 }),
   dropletCore: std(0xd9f5ff, { emissive: 0x9fdcff, emissiveIntensity: 0.8 }),
   garbage: std(0x5c6650, { roughness: 1 }),
   garbageBag: std(0x35424e, { roughness: 0.7 }),
@@ -575,7 +575,7 @@ const M = {
   circuitFloor: std(0xffffff, { map: circuitTex, roughness: 0.35, metalness: 0.45, emissive: 0x1fb6cc, emissiveMap: circuitTex, emissiveIntensity: 0.5 }),
   conveyor: std(0x5a6875, { roughness: 0.35, metalness: 0.7 }),
   coolant: std(0x14b8a6, { roughness: 0.15, transparent: true, opacity: 0.85, emissive: 0x0a6b60, emissiveIntensity: 0.7 }),
-  neonCyan: std(0x083344, { emissive: 0x22d3ee, emissiveIntensity: 2.2, roughness: 0.4 }),
+  neonCyan: std(0x083344, { emissive: 0x22d3ee, emissiveIntensity: 1.5, roughness: 0.4 }),
   neonPink: std(0x33081c, { emissive: 0xff4fa3, emissiveIntensity: 2.0, roughness: 0.4 }),
   neonAmber: std(0x332108, { emissive: 0xffb020, emissiveIntensity: 2.0, roughness: 0.4 }),
   laserRed: std(0x330606, { emissive: 0xff2222, emissiveIntensity: 2.6, roughness: 0.4 }),
@@ -594,7 +594,7 @@ const M = {
   crateFab: std(0x1d3a4a, { roughness: 0.5, metalness: 0.4 }),
   sunflowerHead: std(0xffc61a, { flatShading: true, roughness: 0.8 }),
   snowGround: std(0xffffff, { map: snowTex, roughness: 0.85 }),
-  iceRoad: std(0x9fc6de, { roughness: 0.22, metalness: 0.15 }),
+  iceRoad: std(0x84aac6, { roughness: 0.22, metalness: 0.15 }),
   iceTrack: std(0x7d9fbc, { roughness: 0.45 }),
   icePatch: std(0xcfeefc, { roughness: 0.12, transparent: true, opacity: 0.88, emissive: 0x5fb6d9, emissiveIntensity: 0.35 }),
   crystal: std(0x9fe8ff, { roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.92, emissive: 0x2d9fd0, emissiveIntensity: 0.5, flatShading: true }),
@@ -606,8 +606,8 @@ M.buildings = [11, 29, 47].map((seed) => {
   return std(0xffffff, { map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.5, roughness: 0.4, metalness: 0.3 });
 });
 M.ads = [
-  adTexMake('CORE ULTRA', 'AI PCs · ON-DEVICE', '#0068b5', '#ffffff'),
-  adTexMake('AI PC', 'NO CLOUD NEEDED', '#ffffff', '#0068b5'),
+  adTexMake('CORE ULTRA', 'SUPERCHARGED PCS', '#0068b5', '#ffffff'),
+  adTexMake('CORE ULTRA', 'GAME ON', '#ffffff', '#0068b5'),
   adTexMake('GAME FOR GOOD', '2026 · REBUILD INDIA', '#ff9f2e', '#231300'),
   adTexMake('intel EVO', 'FAST · COOL · QUIET', '#0b2a4a', '#7fe7ff'),
   adTexMake('POWERED BY', 'intel CORE INSIDE', '#101c26', '#ffffff'),
@@ -1117,7 +1117,33 @@ function makePowerup(parent, kind) {
   }
   return g;
 }
-const finishTex = adTexMake('FINISH', 'INTEL CITY GATE · 2200m', '#0068b5', '#ffffff');
+const finishTex = adTexMake('FINISH', 'INTEL CITY GATE · 2750m', '#0068b5', '#ffffff');
+// Stamp the official Intel logos (assets/intel-logo-*.svg, Wikimedia Commons)
+// onto Chip's die, the Metro billboards, crates and the finish banner.
+{
+  const stamp = (tex, img, x, y, w, h) => {
+    const c = tex.image; if (!c || !c.getContext) return;
+    c.getContext('2d').drawImage(img, x, y, w, h); tex.needsUpdate = true;
+  };
+  const ll = new THREE.TextureLoader();
+  ll.load('assets/intel-logo-darkblue.svg', (tex) => {
+    stamp(M.ads[1].map, tex.image, 336, 16, 156, 61);
+  });
+  ll.load('assets/intel-logo-lightblue.svg', (tex) => {
+    const img = tex.image;
+    const dc = dieTopTex.image;
+    if (dc && dc.getContext) {
+      const g = dc.getContext('2d');
+      g.fillStyle = '#0a2c5e'; g.fillRect(36, 158, 184, 90);
+      g.drawImage(img, 64, 170, 128, 50);
+      dieTopTex.needsUpdate = true;
+    }
+    stamp(finishTex, img, 22, 192, 124, 49);
+    stamp(M.ads[0].map, img, 22, 192, 124, 49);
+    stamp(M.ads[3].map, img, 22, 192, 124, 49);
+    stamp(crateTex, img, 16, 36, 96, 38);
+  });
+}
 function makeFinishGate(parent) {
   const g = new THREE.Group(); parent.add(g);
   for (const sx of [-1, 1]) {
@@ -1401,8 +1427,9 @@ function spawnRow(rowDist) {
     return;
   }
   // --- obstacle rows (fair: never blocks all 3 lanes, gaps scaled by difficulty) ---
-  const obstacleChance = grace ? 0 : 0.26 + diff * 0.42;
-  const gapNeeded = 30 - diff * 16;
+  const prog = clamp(S.distance / WIN_DIST, 0, 1); // later districts get denser + faster
+  const obstacleChance = grace ? 0 : 0.26 + diff * 0.42 + prog * 0.16;
+  const gapNeeded = Math.max(9, 30 - diff * 16 - prog * 6);
   if (!grace && r() < obstacleChance && rowDist - S.lastObstacleDist > gapNeeded) {
     S.lastObstacleDist = rowDist;
     const flood = ai.outputs.flood;
@@ -1722,7 +1749,7 @@ function gameOver() {
       ? 'So close to the Intel City Gate — Chip overheated in the final stretch. One more run!'
       : S.distance > 1200
         ? 'Deep into the districts — the city engineers salute you. One more run!'
-        : 'Chip overheated! The City AI has logged what to fix — fly again.';
+        : 'Chip overheated! Fly again and beat your distance.';
     $('finalStats').innerHTML = statsHTML();
     $('overMenu').classList.remove('hidden');
   }, 900);
@@ -1782,7 +1809,7 @@ const CRASH_MSGS = {
 function crash(kind) {
   if (S.mode === 'menu' || demoMode) return;
   if (S.time < S.invulnUntil || S.mode !== 'playing') return;
-  S.invulnUntil = S.time + 1.2;
+  S.invulnUntil = S.time + 0.7; // short grace — back-to-back obstacles still bite
   if (S.shield) {
     S.shield = false;
     burst(S.px, 0.8, -0.5, 18, 3, 5);
@@ -1953,7 +1980,7 @@ function update(dt) {
     }
   }
   else {
-    targetSpeed = 13.5 + diff * 6.5 + Math.min(S.distance / 1800, 3);
+    targetSpeed = 13.5 + diff * 6.5 + Math.min(S.distance / 1100, 4.5);
     if (opts.assist) targetSpeed = Math.min(targetSpeed, 13.5);
     if (S.time < S.boostUntil) targetSpeed += 9;
     if (keys.has('ArrowDown') || keys.has('KeyS') || touch.brake) targetSpeed *= 0.62;
@@ -2054,13 +2081,7 @@ function update(dt) {
           S.combo++; S.comboUntil = S.time + 2.5;
           S.bestCombo = Math.max(S.bestCombo, S.combo);
           const pts = 10 * comboMult();
-          S.score += pts; S.cleaned++; pushEvent('collect');
-          if (S.cleaned % 30 === 0 && S.resilience < 100) {
-            S.resilience = clamp(S.resilience + 20, 0, 100);
-            showToast('❤️ +1 heart! Every 30 Core Cells repairs Chip');
-            spawnPopup('+1 ❤️', 'gold');
-            SoundFX.levelup();
-          }
+          S.score += pts; S.cleaned++; pushEvent('collect'); // no passive healing — hearts are precious
           scorePopupAt(e.x, e.obj.position.y + 0.4, e.z, comboMult() > 1 ? `+${pts} x${comboMult()}` : `+${pts}`);
         }
         burst(e.x, e.obj.position.y, e.z, 6, 2, 3);
@@ -2200,11 +2221,11 @@ function update(dt) {
   const blink = S.time < S.invulnUntil && Math.floor(S.time * 12) % 2 === 0;
   chipInner.visible = !blink;
   thruster.scale.set(0.5, S.grounded ? 0.36 + Math.sin(S.time * 28) * 0.08 : 0.85, 0.5);
-  thrusterGlow.material.opacity = S.grounded ? 0.42 + Math.sin(S.time * 24) * 0.09 : 0.75;
-  { const gs = S.grounded ? 1.5 : 2.3; thrusterGlow.scale.set(gs, gs, 1); }
+  thrusterGlow.material.opacity = S.grounded ? 0.16 + Math.sin(S.time * 24) * 0.04 : 0.34;
+  { const gs = S.grounded ? 1.05 : 1.55; thrusterGlow.scale.set(gs, gs, 1); }
   shieldBubble.visible = S.shield;
   if (S.shield) { const s = 1.75 + Math.sin(S.time * 5) * 0.09; shieldBubble.scale.set(s, s * 0.82, s); }
-  playerLight.intensity = 2.6 + Math.min(S.level, 8) * 0.45;
+  playerLight.intensity = 1.1 + Math.min(S.level, 8) * 0.25;
   playerRing.position.set(S.px, 0.05, 0);
   playerRing.rotation.z += dt * 2.2;
   const ringS = S.grounded ? 1 : clamp(1 - S.py * 0.09, 0.55, 1);
@@ -2239,13 +2260,13 @@ function update(dt) {
   sun.position.set(S.px + 16, 27, 7);
   sun.target.position.set(S.px, 0, -12);
   sun.target.updateMatrixWorld();
-  sun.intensity = lerp(zoneAtm >= 3 ? 0.95 : 1.7, 0.7, rain);
-  hemi.intensity = lerp(zoneAtm >= 3 ? 0.75 : 1.05, 0.8, rain);
+  sun.intensity = lerp(zoneAtm >= 3 ? 0.95 : zoneAtm === 1 ? 1.12 : 1.7, 0.7, rain);
+  hemi.intensity = lerp(zoneAtm === 1 ? 0.82 : zoneAtm >= 3 ? 0.75 : 1.05, 0.8, rain);
   M.baseGround.color.lerp(new THREE.Color(BIOME_META[zoneAtm].ground), 1 - Math.exp(-dt * 2));
   // ambient particles: drift, wrap around the camera, tint per biome
   ambMat.color.lerp(AMB_COLORS[zoneAtm], 1 - Math.exp(-dt * 1.5));
   ambMat.size = zoneAtm === 1 ? 0.3 : 0.17;
-  ambMat.opacity = zoneAtm === 1 ? 0.5 + rain * 0.45 : 0.55;
+  ambMat.opacity = zoneAtm === 1 ? 0.34 + rain * 0.3 : 0.55;
   auroraGroup.visible = zoneAtm === 1;
   starGroup.visible = zoneAtm === 4;
   {
@@ -2295,8 +2316,11 @@ function updateHUD(force) {
   }
   const hearts = clamp(Math.ceil(S.resilience / 20), 0, 5);
   if (S._heartsShown !== hearts) {
+    const lost = S._heartsShown !== undefined && hearts < S._heartsShown;
     S._heartsShown = hearts;
-    $('hearts').textContent = '❤️'.repeat(hearts) + '🖤'.repeat(5 - hearts);
+    const el = $('hearts');
+    el.textContent = '❤️'.repeat(hearts) + '🖤'.repeat(5 - hearts);
+    if (lost) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
   }
   $('hudSpeed').textContent = Math.round(S.speed * 3.6);
   $('hudSpeed').style.color = S.time < S.boostUntil ? '#ffb020' : '';
