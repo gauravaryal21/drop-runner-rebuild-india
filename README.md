@@ -6,9 +6,10 @@ A 3D marble-runner remake of the reference game (`reference_game.mp4`, kept in t
 workspace root) rebuilt as an **AI-powered urban-resilience mission**.
 
 - **Track 1 — PS01 “Rebuild India: Intelligent Cities”** (primary): guide **Chip**,
-  a heroic hovering Intel Core processor, through 4 districts — a flooded canal
-  city, a snowbound Arctic data center, neon Intel Metro and a glowing Chip Fab — clean drains,
-  dodge flood lanes, drones and blockages, and cross the Intel City Gate at 2200 m.
+  a heroic hovering Intel Core processor, through 5 districts — neon docks, a
+  snowbound Arctic data center, neon Intel Metro, a glowing Chip Fab and a starry
+  Orbital Lab — collect Core Energy, dodge flood lanes, drones and blockages, and
+  cross the checkered-flag Intel City Gate at 2750 m.
 - **Track 2 — AI Remake**: the reference is a classic rolling-ball runner; we recreate
   it in 3D with a meaningful AI mechanic that cannot work the same way without AI —
   an on-device neural **City Director** that predicts per-lane flood risk seconds
@@ -24,19 +25,21 @@ inference-latency readouts, scripted demo mode.
 
 ## Screenshots & demo video
 
-| Start menu | Canal City (portrait, like the reference) |
+| Start menu | Neon Docks (portrait) |
 |---|---|
-| ![Start menu](docs/shot-menu.jpg) | ![Canal City](docs/shot-canal-portrait.jpg) |
+| ![Start menu](docs/shot-menu.jpg) | ![Neon Docks](docs/shot-docks-portrait.jpg) |
 | **Intel Metro — billboards, monorail, drones** | **Chip Fab — circuit floor, racks, robot arms** |
 | ![Intel Metro](docs/shot-metro.jpg) | ![Chip Fab](docs/shot-fab.jpg) |
-| **Arctic Data Center (portrait)** | **Win screen — Intel City Gate cleared** |
-| ![Arctic Data Center](docs/shot-snow-portrait.jpg) | ![Win screen](docs/shot-win.jpg) |
+| **Arctic Data Center (portrait)** | **Orbital Lab — rockets, hologram planet** |
+| ![Arctic Data Center](docs/shot-snow-portrait.jpg) | ![Orbital Lab](docs/shot-orbital.jpg) |
+| **Win screen — Intel City Gate cleared** | **Checkered flags at the finish** |
+| ![Win screen](docs/shot-win.jpg) | ![Finish flags](docs/shot-finish.jpg) |
 
-▶ **Demo video:** [`docs/demo.mp4`](docs/demo.mp4) (~56 s, portrait) — Chip’s
-autopilot run through Canal City (train, tunnel), the Arctic Data Center
+▶ **Demo video:** [`docs/demo.mp4`](docs/demo.mp4) (~66 s, portrait) — Chip’s
+autopilot run through Neon Docks (crane, boats), the Arctic Data Center
 (patrol drone), Intel Metro (monorail, drone), the Chip Fab (sweeper bot,
-magnet powerup) and across the Intel City Gate — waving checkered flags and
-all. Recorded headless (software rendering); re-record on the Intel Windows
+magnet powerup), the Orbital Lab (rockets) and across the Intel City Gate —
+checkered flags waving, checkered strip on the track, win screen and all. Recorded headless (software rendering); re-record on the Intel Windows
 demo PC for the smoothest final cut (see checklist below).
 
 ## Play
@@ -58,25 +61,26 @@ large HUD text, calm mode (no flashing banners).
 
 | `reference_game.mp4` | Drop Runner |
 |---|---|
-| Pink-blossom canal town, embankment train | Canal City: stone canal, houses, gulmohar-pink trees, moving train |
-| Bridges over the canal | Bridges every ~100 m |
-| Blue half-pipe aqueduct tunnel | Aqueduct arch-rib tunnel stretches |
-| Yellow chevron ramps | Same ramps, launch you over droplet arcs |
+| Pink-blossom canal town, embankment train | 🌃 **Neon Docks** replaces the flooded canal city: dusk harbor boardwalk, container stacks with Intel adverts, portal cranes, bobbing boats, patrol drones |
+| Bridges over the canal | Crane gantries + lantern strings span the track every ~130 m |
+| Blue half-pipe aqueduct tunnel | Fab/Orbital light-beam gantries overhead in the neon districts |
+| Yellow chevron ramps | Same ramps, launch you over arcs of glowing **Core Energy cells** |
 | Autumn farm: barns, tractors, windmills, hay, pumpkins | ❄️ **Arctic Data Center** replaces the farm: snowfield, ice road, pine trees, server racks, igloo domes, cooling fans under the aurora |
 | Chickens & sheep | Patrol **drones** (stay low!) and Fab **sweeper bots** replace the farm animals as moving hazards |
 | Small black ball with blue splash ring | **“Chip”** — a hovering Intel Core processor (PCB, gold pins, glowing die) with energy ring + thruster |
 | — (campaign extension) | 🌆 **Intel Metro**: glass towers with glowing Intel adverts, overhead **monorail**, traffic drones, crates |
 | — (campaign extension) | 🏭 **Chip Fab**: circuit-trace floor, server racks, animated robot arms, giant chip props, laser barriers, sweeper bots |
-| — (campaign extension) | 🏁 Finish gate at 2200 m with win rank + endless mode |
+| — (campaign extension) | 🚀 **Orbital Quantum Lab**: rocket pads, satellite dishes, hologram planet, starfield — same neon Fab aesthetic |
+| — (campaign extension) | 🏁 Finish gate at 2750 m: **waving checkered flags** + checkered ground strip, win rank + endless mode |
 
-The campaign runs through **4 districts of 550 m each**: 🌸 Canal City →
-❄️ Arctic Data Center → 🌆 Intel Metro → 🏭 Chip Fab. Storm events raise lane water
+The campaign runs through **5 districts of 550 m each**: 🌃 Neon Docks →
+❄️ Arctic Data Center → 🌆 Intel Metro → 🏭 Chip Fab → 🚀 Orbital Lab. Storm events raise lane water
 levels (watch the AI co-pilot’s flood-risk bars climb when you open it with `H`),
 spawn more flood hazards in the predicted lanes, and darken the sky — including
 a forced **final storm** in the last 300 m.
 
 **How it ends**
-- 🏆 **Win:** cross the **Intel City Gate at 2200 m** — look for the big waving
+- 🏆 **Win:** cross the **Intel City Gate at 2750 m** — look for the big waving
   **checkered flags** on both pillars and the checkered strip across the track → +500 bonus,
   S/A/B/C rank, confetti rollout — then keep going in endless mode if you dare.
 - 💀 **Lose:** resilience hits 0% → Chip overheats and the run ends with a city
@@ -84,12 +88,12 @@ a forced **final storm** in the last 300 m.
 - The journey bar at the top tracks your progress through the districts. Along
   the way: 🔥 combo multiplier for chained pickups, 🎯 missions with point
   rewards, ⬆️ levels every 10 cleans (Chip burns brighter), 🛡️ shield pickups
-  (absorb one crash) and 🧲 magnets (pull droplets to you for 10 s).
+  (absorb one crash) and 🧲 magnets (pull Core Cells to you for 10 s).
 
 **Obstacles by district:** garbage piles / Intel crates / chip
 crates, jumpable striped + laser barriers, flood, ice & coolant puddles (slow you),
 Metro/Arctic **drones flying at jump height (stay low!)**, and Fab
-**sweeper bots** patrolling sideways. Collect 💧 droplets to clean drains
+**sweeper bots** patrolling sideways. Collect ⚡ Core Cells to charge the city
 (+resilience); crashes cost 12%.
 
 ## The AI (honest notes)
@@ -156,13 +160,21 @@ behind the menu), `?autostart=1` (skip menu), `?dist=620` (Arctic Data Center),
 `?dist=1150` (Intel Metro), `?dist=1720` (Chip Fab), `?dist=2135` (finish gate),
 `?dist=172` (approach the tunnel), `?storm=1` (start in a storm surge).
 
+## Sound
+
+Fully procedural WebAudio (no audio files): a per-district music sequencer
+(kick/hats/bass/arpeggio with echo, tempo+key change per district), plus
+synthesised SFX — combo-pitched Core Cell chimes, jump/crash/near-miss
+whooshes, powerup and level-up jingles, a win fanfare, and rain/snow noise.
+Toggle with `M` or the 🔊 button.
+
 ## Graphics
 
 Stylised low-poly PBR with **PCF soft shadows** (sun shadow-box follows the
 player), **UnrealBloom** post-processing (vendored Three.js addons) so Chip’s
 die, lamps, billboards and Fab lights genuinely glow, per-biome skies/fog
 (Fab is a moody dusk, the Arctic a starry aurora night), and ambient particles
-(canal petals, falling snow, metro sparkles, fab dust). An **auto-quality governor** steps bloom → shadows →
+(dock sparks, falling snow, metro sparkles, fab dust, orbital stardust). An **auto-quality governor** steps bloom → shadows →
 pixel-ratio down if FPS drops, so the demo stays smooth on Intel iGPUs.
 
 ## Submission checklist (deadline: 15 Dec 2026, 12:00 PM)
@@ -175,12 +187,12 @@ Per the problem statement, submit **before the deadline**:
    Record the URL here: _TO FILL AFTER DEPLOY_
 2. **GitHub repo link** — _TO FILL AFTER PUSH_
 3. **Demo video** — a ready-made autopilot recording is in `docs/demo.mp4`
-   (canal → metro → fab → finish-gate win). For the final submission,
+   (docks → arctic → metro → fab → orbital → finish-gate win). For the final submission,
    re-record on the Intel Windows PC (Win+G Game Bar or OBS), ideally portrait
-   720×960 to mirror the reference: menu → canal run (ramps, train, bridge,
-   tunnel) → storm surge with the AI co-pilot open (`H`) → Arctic Data Center (patrol drone, aurora) → Intel Metro (monorail, drone) →
-   Chip Fab → cross the finish
-   gate → press the **Benchmark AI** button on camera. The `?demo=1`
+   720×960 to mirror the reference: menu → neon docks run (crane, boat, ramp),
+   storm surge with the AI co-pilot open (`H`) → Arctic Data Center (patrol drone, aurora) → Intel Metro (monorail, drone) →
+   Chip Fab → Orbital Lab (rocket) → cross the checkered finish gate →
+   press the **Benchmark AI** button on camera. The `?demo=1`
    autopilot makes hands-free recording easy.
 4. Team ≤ 4, registered via the WhatsApp-group link.
 

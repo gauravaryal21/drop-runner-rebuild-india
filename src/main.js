@@ -3,7 +3,7 @@
 // A 3D remake of the classic marble-runner shown in reference_game.mp4
 // (canal town with train/bridges/tunnel, then autumn farm), rebuilt as a
 // 4-district smart-city campaign starring a hovering Intel Core chip:
-// Canal City -> Arctic Data Center -> Intel Metro -> Chip Fab -> finish gate.
+// Neon Docks -> Arctic Data Center -> Intel Metro -> Chip Fab -> Orbital Lab -> finish gate.
 // A trained on-device MLP (src/ai.js, Intel CPU inference) predicts
 // per-lane flood risk and adapts difficulty to the player in real time.
 import * as THREE from 'three';
@@ -28,12 +28,13 @@ const SEG = 14;                 // metres per spawned row
 const VIEW_Z = -128;            // spawn distance ahead
 const LANES = [-2.1, 0, 2.1];
 const BIOME_LEN = 550;          // metres per biome stretch
-const WIN_DIST = BIOME_LEN * 4; // cross the Intel City Gate at 2200 m to win
+const WIN_DIST = BIOME_LEN * 5; // cross the Intel City Gate at 2750 m to win
 const BIOME_META = [
-  { name: '🌸 Canal City', sky: 0x8ecfee, ground: 0x7fae7a },
+  { name: '🌃 Neon Docks', sky: 0x39526e, ground: 0x2c3e50 },
   { name: '❄️ Arctic Data Center', sky: 0x19304a, ground: 0xdcecf5 },
   { name: '🌆 Intel Metro', sky: 0xaedcf7, ground: 0x5a6a78 },
   { name: '🏭 Chip Fab', sky: 0x21455e, ground: 0x16222e },
+  { name: '🚀 Orbital Quantum Lab', sky: 0x0b1026, ground: 0x111827 },
 ];
 const demoMode = params.has('demo') || params.get('autostart') === 'demo';
 
@@ -61,39 +62,150 @@ const opts = { assist: false, contrast: false, large: false, calm: false };
 
 // ---------------------------------------------------------------- audio
 const SoundFX = {
-  ctx: null, master: null, muted: false, rainGain: null,
+  ctx: null, master: null, sfxGain: null, musicGain: null, musicFilter: null, delaySend: null,
+  muted: false, rainGain: null, noiseBuf: null,
+  musicOn: false, step: 0, nextTime: 0, timer: null, biome: 0,
+  // per-district music themes: tempo, bass root (Hz), arp filter cutoff
+  themes: [
+    { bpm: 126, root: 110.0, cutoff: 1150 },
+    { bpm: 112, root: 98.0, cutoff: 800 },
+    { bpm: 138, root: 82.41, cutoff: 1500 },
+    { bpm: 122, root: 73.42, cutoff: 950 },
+    { bpm: 116, root: 65.41, cutoff: 1250 },
+  ],
   ensure() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AC();
-      this.master = this.ctx.createGain(); this.master.gain.value = 0.5;
+      this.master = this.ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.9;
       this.master.connect(this.ctx.destination);
+      this.sfxGain = this.ctx.createGain(); this.sfxGain.gain.value = 0.9; this.sfxGain.connect(this.master);
+      this.musicFilter = this.ctx.createBiquadFilter(); this.musicFilter.type = 'lowpass';
+      this.musicFilter.frequency.value = this.themes[0].cutoff;
+      this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = 0.3;
+      this.musicFilter.connect(this.musicGain); this.musicGain.connect(this.master);
+      // simple echo for arpeggios
+      const delay = this.ctx.createDelay(1); delay.delayTime.value = 0.27;
+      const fb = this.ctx.createGain(); fb.gain.value = 0.32;
+      const wet = this.ctx.createGain(); wet.gain.value = 0.4;
+      delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(this.musicFilter);
+      this.delaySend = delay;
       const len = this.ctx.sampleRate * 2;
       const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const d = buf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.noiseBuf = buf;
       const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
       const filt = this.ctx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 900;
       this.rainGain = this.ctx.createGain(); this.rainGain.gain.value = 0;
       src.connect(filt).connect(this.rainGain).connect(this.master); src.start();
     } catch (e) { /* audio is optional */ }
   },
-  tone(freq, dur, type = 'sine', gain = 0.18, slide = 0) {
-    if (!this.ctx || this.muted) return;
-    const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+  toneAt(freq, t, dur, type = 'sine', gain = 0.15, dest = null, slideTo = 0) {
+    if (!this.ctx) return;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(freq, t);
-    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(25, slideTo), t + dur);
     g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g).connect(this.master); o.start(t); o.stop(t + dur);
+    o.connect(g).connect(dest || this.sfxGain); o.start(t); o.stop(t + dur + 0.02);
   },
-  collect() { this.tone(880, 0.12, 'sine', 0.16); setTimeout(() => this.tone(1320, 0.14, 'sine', 0.12), 50); },
-  jump() { this.tone(320, 0.22, 'sine', 0.12, 420); },
-  crash() { this.tone(120, 0.3, 'square', 0.2, -60); },
-  splash() { this.tone(500, 0.1, 'triangle', 0.07, -250); },
-  squawk() { this.tone(1400, 0.09, 'square', 0.1, -700); },
-  setRain(v) { if (this.rainGain && !this.muted) this.rainGain.gain.value = v * 0.12; },
+  tone(freq, dur, type = 'sine', gain = 0.18, slide = 0, delay = 0) {
+    if (!this.ctx || this.muted) return;
+    this.toneAt(freq, this.ctx.currentTime + delay, dur, type, gain, this.sfxGain, slide ? freq + slide : 0);
+  },
+  noiseAt(t, dur, gain, type, f0, f1, dest = null) {
+    if (!this.ctx || !this.noiseBuf) return;
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
+    src.playbackRate.value = 0.7 + Math.random() * 0.6;
+    const flt = this.ctx.createBiquadFilter(); flt.type = type; flt.Q.value = 1.1;
+    flt.frequency.setValueAtTime(f0, t);
+    flt.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(flt).connect(g).connect(dest || this.sfxGain);
+    src.start(t, Math.random()); src.stop(t + dur + 0.02);
+  },
+  noiseHit(dur, gain, type, f0, f1) {
+    if (!this.ctx || this.muted) return;
+    this.noiseAt(this.ctx.currentTime, dur, gain, type, f0, f1);
+  },
+  collect(combo = 0) {
+    if (!this.ctx || this.muted) return;
+    const base = 659 * Math.pow(2, Math.min(combo, 12) / 14);
+    const t = this.ctx.currentTime;
+    this.toneAt(base, t, 0.12, 'sine', 0.16);
+    this.toneAt(base * 1.5, t + 0.055, 0.16, 'sine', 0.11);
+    this.noiseAt(t, 0.05, 0.04, 'highpass', 5000, 7000);
+  },
+  jump() { this.noiseHit(0.28, 0.13, 'bandpass', 380, 2600); this.tone(300, 0.22, 'sine', 0.07, 380); },
+  nearMiss() { this.noiseHit(0.18, 0.1, 'bandpass', 500, 3000); },
+  crash() {
+    this.noiseHit(0.35, 0.3, 'lowpass', 3200, 180);
+    this.tone(130, 0.3, 'sine', 0.32, -70);
+    this.tone(85, 0.42, 'square', 0.1, -35);
+  },
+  splash() { this.noiseHit(0.12, 0.07, 'bandpass', 950, 280); },
+  squawk() { this.tone(1400, 0.09, 'square', 0.08, -700); },
+  powerup() { if (!this.ctx || this.muted) return; [523, 659, 784, 1047].forEach((f, i) => this.toneAt(f, this.ctx.currentTime + i * 0.07, 0.18, 'triangle', 0.15)); },
+  levelup() { if (!this.ctx || this.muted) return; [440, 554, 659, 880].forEach((f, i) => this.toneAt(f, this.ctx.currentTime + i * 0.08, 0.2, 'triangle', 0.14)); },
+  win() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => {
+      this.toneAt(f, t + i * 0.13, 0.3, 'triangle', 0.17);
+      this.toneAt(f / 2, t + i * 0.13, 0.3, 'sine', 0.1);
+    });
+  },
+  ui() { this.tone(820, 0.06, 'sine', 0.07); },
+  setRain(v) { if (this.rainGain) this.rainGain.gain.value = this.muted ? 0 : v * 0.12; },
+  setBiome(z) {
+    this.biome = z;
+    if (this.musicFilter) this.musicFilter.frequency.setTargetAtTime(this.themes[z]?.cutoff || 1000, this.ctx.currentTime, 0.4);
+  },
+  startMusic() {
+    this.ensure();
+    if (!this.ctx || this.timer) return;
+    this.musicOn = true; this.step = 0;
+    this.nextTime = this.ctx.currentTime + 0.08;
+    this.timer = setInterval(() => this._tick(), 80);
+  },
+  stopMusic() {
+    this.musicOn = false;
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+  },
+  _tick() {
+    if (!this.ctx || !this.musicOn || this.muted) return;
+    if (typeof S !== 'undefined' && S.mode === 'paused') { this.nextTime = Math.max(this.nextTime, this.ctx.currentTime + 0.12); return; }
+    const th = this.themes[this.biome] || this.themes[0];
+    const stepDur = 60 / th.bpm / 4;
+    while (this.nextTime < this.ctx.currentTime + 0.28) {
+      this._scheduleStep(this.step, this.nextTime, th, stepDur);
+      this.nextTime += stepDur;
+      this.step = (this.step + 1) % 64;
+    }
+  },
+  _scheduleStep(s, t, th, stepDur) {
+    const bar = Math.floor(s / 16) % 4;
+    const root = th.root * Math.pow(2, [0, -4, 3, -2][bar] / 12);
+    const st = s % 16;
+    const M = this.musicFilter;
+    if (st % 4 === 0) this.toneAt(145, t, 0.13, 'sine', 0.5, M, 42);               // kick
+    if (st % 4 === 2) this.noiseAt(t, 0.04, 0.1, 'highpass', 7200, 8000, M);          // hat
+    if (st === 14) this.noiseAt(t, 0.09, 0.06, 'bandpass', 1800, 1200, M);            // ghost hat
+    const bassPat = [0, -1, 0, -1, 12, -1, 0, -1, 0, -1, 0, -1, 10, -1, 12, -1];
+    const bp = bassPat[st];
+    if (bp >= 0) this.toneAt(root * Math.pow(2, bp / 12), t, stepDur * 0.95, 'sawtooth', 0.14, M);
+    if (st === 0) this.toneAt(root * 2, t, stepDur * 15, 'triangle', 0.045, M);       // pad root
+    if (st % 2 === 0) {                                                                // arp + echo
+      const scale = [0, 3, 5, 7, 10, 12, 15, 12];
+      const f = root * 4 * Math.pow(2, scale[(s >> 1) % 8] / 12);
+      this.toneAt(f, t, 0.11, 'triangle', 0.085, M);
+      if (this.delaySend) this.toneAt(f, t, 0.11, 'triangle', 0.05, this.delaySend);
+    }
+  },
 };
+
 
 // ---------------------------------------------------------------- three setup
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -354,6 +466,16 @@ checkerTex.wrapS = checkerTex.wrapT = THREE.RepeatWrapping;
 const checkerGroundTex = checkerTex.clone();
 checkerGroundTex.repeat.set(6, 2);
 checkerGroundTex.needsUpdate = true;
+const dockTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#31404f'; g.fillRect(0, 0, w, h);
+  const r = mulberry32(71);
+  for (let y = 0; y < h; y += 32) {
+    g.fillStyle = '#2a3745'; g.fillRect(0, y, w, 3);
+    g.fillStyle = '#3a4c5e'; g.fillRect(0, y + 3, w, 2);
+    for (let x = (y % 64 === 0 ? 20 : 80); x < w; x += 90) g.fillRect(x, y, 3, 32);
+  }
+  for (let i = 0; i < 900; i++) { g.fillStyle = r() < 0.5 ? '#38485a' : '#2c3947'; g.fillRect(r() * w, r() * h, 2, 2); }
+}, [6, 4]);
 const ringGlowTex = canvasTex(128, 128, (g) => {
   g.clearRect(0, 0, 128, 128);
   for (const [r, a, lw] of [[44, 0.25, 18], [44, 0.55, 8], [44, 1, 3]]) {
@@ -362,11 +484,28 @@ const ringGlowTex = canvasTex(128, 128, (g) => {
   }
 });
 
+// Starfield (visible only in the Orbital Quantum Lab district)
+const starGroup = new THREE.Group(); scene.add(starGroup);
+{
+  const N = 420, pos = new Float32Array(N * 3), r = mulberry32(131);
+  for (let i = 0; i < N; i++) {
+    const th = (r() - 0.5) * 2.4, ph = 0.25 + r() * 1.1, rad = 150;
+    pos[i * 3] = Math.sin(th) * Math.cos(ph) * rad;
+    pos[i * 3 + 1] = Math.sin(ph) * rad * 0.55 + 12;
+    pos[i * 3 + 2] = -Math.cos(th) * Math.cos(ph) * rad - 20;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xdff4ff, size: 1.5, map: softTex, transparent: true, opacity: 0.95, depthWrite: false, sizeAttenuation: true }));
+  starGroup.add(stars);
+  starGroup.visible = false;
+}
+
 // ---------------------------------------------------------------- materials & geometry
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0.0, ...o });
 const M = {
   canalTrack: std(0xa9d9f2, { roughness: 0.22, metalness: 0.08, map: waterTex }),
-  canalDeep: std(0x3f9db8, { roughness: 0.5 }),
+  canalDeep: std(0x1d6a86, { roughness: 0.3, metalness: 0.25, emissive: 0x0a3548, emissiveIntensity: 0.4 }),
   stoneWall: std(0xffffff, { map: brickTex, roughness: 0.95 }),
   farmGround: std(0xffffff, { map: wheatTex, roughness: 1 }),
   farmPath: std(0xb5762f, { roughness: 1 }),
@@ -451,6 +590,11 @@ M.ads = [
   adTexMake('intel EVO', 'FAST · COOL · QUIET', '#0b2a4a', '#7fe7ff'),
   adTexMake('POWERED BY', 'intel CORE INSIDE', '#101c26', '#ffffff'),
 ].map((t) => { const m = new THREE.MeshBasicMaterial({ map: t }); m.color.setScalar(1.35); return m; });
+M.containers = [0x0068b5, 0xe8720c, 0x0f766e, 0x607080, 0xb03036].map((c) => std(c, { roughness: 0.55, metalness: 0.35 }));
+M.dockFloor = std(0xffffff, { map: dockTex, roughness: 0.8 });
+M.oilSlick = std(0x151a22, { roughness: 0.12, metalness: 0.35, transparent: true, opacity: 0.92, emissive: 0x241238, emissiveIntensity: 0.5 });
+M.rocketWhite = std(0xf2f4f6, { roughness: 0.35, metalness: 0.4 });
+M.containersDark = std(0x2c3947, { roughness: 0.6, metalness: 0.4 });
 const hazardMats = [M.garbage, M.garbageBag, M.barrier, M.cone, M.flood];
 
 const G = {
@@ -492,17 +636,6 @@ function makeTree(parent, x, z, mats, s = 1) {
   }
   return g;
 }
-function makeHouse(parent, x, z, side, r) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; parent.add(g);
-  const cols = [M.cream, M.peach, M.mint, M.skyHouse, M.wood];
-  const w = 3.4 + r() * 1.4, d = 3 + r(), h = 2.4 + r() * 1.2;
-  box(g, cols[(r() * cols.length) | 0], w, h, d, 0, h / 2, 0);
-  put(g, G.cone4, r() < 0.5 ? M.roofBrown : M.roofGrey, 0, h + 0.75, 0, w * 1.05, 1.5, d * 1.05, 0, Math.PI / 4);
-  box(g, M.window, 0.7, 0.8, 0.08, -w * 0.28, h * 0.55, d / 2 + 0.03);
-  box(g, M.window, 0.7, 0.8, 0.08, w * 0.28, h * 0.55, d / 2 + 0.03);
-  box(g, M.woodDark, 0.75, 1.3, 0.08, 0, 0.65, d / 2 + 0.03);
-  return g;
-}
 const windmillBlades = [];
 function makeLamp(parent, x, z) {
   const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
@@ -522,11 +655,18 @@ function makeRamp(parent) {
   box(g, M.woodDark, 2.3, 0.35, 0.3, 0, 0.17, 1.55);
   return g;
 }
-function makeDroplet(parent) {
+function makeCoreCell(parent) {
+  // Collectible: a glowing Intel Core Energy cell — cyan bipyramid crystal
+  // with a white-hot heart and a gold gyroscope ring. Spins via e.core.
   const g = new THREE.Group(); parent.add(g);
-  const core = put(g, G.ball, M.droplet, 0, 0, 0, 0.62, 0.78, 0.62);
-  put(g, G.cone, M.droplet, 0, 0.42, 0, 0.4, 0.65, 0.4);
-  put(g, G.ball, M.dropletCore, 0, -0.05, 0.12, 0.3, 0.36, 0.3);
+  const core = new THREE.Group(); g.add(core);
+  put(core, G.cone4, M.droplet, 0, 0.26, 0, 0.52, 0.6, 0.52, 0, Math.PI / 4, 0);
+  put(core, G.cone4, M.droplet, 0, -0.26, 0, 0.52, 0.6, 0.52, Math.PI, Math.PI / 4, 0);
+  put(core, G.ball, M.dropletCore, 0, 0, 0, 0.3, 0.3, 0.3);
+  const ring = put(core, new THREE.TorusGeometry(0.5, 0.055, 8, 22), M.chipGold, 0, 0, 0, 1, 1, 1, 1.15, 0, 0);
+  ring.castShadow = true;
+  const ring2 = put(core, new THREE.TorusGeometry(0.5, 0.04, 8, 22), M.neonCyan, 0, 0, 0, 1, 1, 1, 0.4, 0.7, 0);
+  ring2.castShadow = false;
   return { g, core };
 }
 function makeGarbage(parent) {
@@ -792,6 +932,88 @@ function makeCheckeredFlag(parent, x, y, z, dir) {
   });
   return g;
 }
+// ---- Neon Docks / Orbital builders ----
+function makeContainer(parent, x, z, side, r) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; parent.add(g);
+  const mat = M.containers[(r() * M.containers.length) | 0];
+  box(g, mat, 4.6, 2.3, 2.3, 0, 1.15, 0);
+  for (const px of [-2.2, 2.2]) box(g, M.darkMetal, 0.18, 2.3, 2.34, px, 1.15, 0);
+  if (r() < 0.55) {
+    const ad = M.ads[(r() * M.ads.length) | 0];
+    put(g, G.plane, ad, 0, 1.25, 1.17, 3.6, 1.5, 1);
+  }
+  if (r() < 0.45) {
+    box(g, M.containers[(r() * M.containers.length) | 0], 4.2, 2.1, 2.1, (r() - 0.5) * 0.5, 3.35, 0, 0, (r() - 0.5) * 0.25);
+  }
+  return g;
+}
+function makeCrane(parent, z, side) {
+  const g = new THREE.Group(); g.position.z = z; parent.add(g);
+  for (const sx of [-1, 1]) box(g, M.tractorBody, 0.55, 7.6, 0.55, sx * 5.6, 3.8, 0);
+  box(g, M.tractorBody, 12.4, 0.6, 0.6, 0, 7.6, 0);
+  box(g, M.darkMetal, 12.4, 0.18, 0.2, 0, 7.95, 0.3);
+  const trolley = new THREE.Group(); trolley.position.set(side * 2.2, 7.6, 0); g.add(trolley);
+  box(trolley, M.darkMetal, 1.1, 0.5, 0.9, 0, 0, 0);
+  const cable = box(trolley, M.darkMetal, 0.08, 3.2, 0.08, 0, -1.6, 0);
+  cable.castShadow = false;
+  box(trolley, M.containers[2], 2.6, 1.2, 1.4, 0, -3.8, 0);
+  put(trolley, G.ball, M.neonAmber, 0, 0.4, 0.5, 0.28, 0.28, 0.28);
+  animators.push({ obj: trolley, fn: (t) => { trolley.rotation.z = Math.sin(t * 0.7 + side) * 0.05; trolley.position.x = side * (2.2 + Math.sin(t * 0.35 + side * 2) * 1.4); } });
+  return g;
+}
+function makeBoat(parent, x, z, side, r) {
+  const g = new THREE.Group(); g.position.set(x, 0.12, z); g.rotation.y = side > 0 ? 0.12 : -0.12 + Math.PI; parent.add(g);
+  box(g, M.barnRed, 1.9, 0.9, 5.2, 0, 0.45, 0);
+  box(g, M.white, 1.5, 1.1, 1.8, 0, 1.35, -1.2);
+  box(g, M.window, 1.54, 0.5, 1.2, 0, 1.55, -1.2);
+  put(g, G.cyl, M.woodDark, 0, 1.6, 1.6, 0.12, 3.2, 0.12);
+  put(g, G.ball, M.neonAmber, 0, 3.25, 1.6, 0.26, 0.26, 0.26);
+  box(g, M.containers[(r() * M.containers.length) | 0], 1.5, 1.1, 2.0, 0, 1.4, 1.2);
+  const seed = r() * 9;
+  animators.push({ obj: g, fn: (t) => { g.position.y = 0.12 + Math.sin(t * 1.4 + seed) * 0.09; g.rotation.z = Math.sin(t * 0.9 + seed) * 0.035; } });
+  return g;
+}
+function makeRocket(parent, x, z, side, r) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
+  box(g, M.darkMetal, 5.2, 0.5, 5.2, 0, 0.25, 0);
+  put(g, G.cyl, M.rocketWhite, 0, 3.6, 0, 2.1, 5.6, 2.1);
+  put(g, G.cone, M.cone, 0, 7.1, 0, 2.1, 1.6, 2.1);
+  put(g, G.cyl, M.neonCyan, 0, 5.2, 0, 2.16, 0.5, 2.16);
+  put(g, G.cyl, M.tractorBody, 0, 1.5, 0, 2.16, 0.45, 2.16);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.5;
+    box(g, M.barnRed, 0.18, 2.2, 1.3, Math.cos(a) * 1.35, 1.5, Math.sin(a) * 1.35, 0, -a + Math.PI / 2);
+  }
+  const lamp = put(g, G.ball, M.laserRed, 0, 7.95, 0, 0.3, 0.3, 0.3);
+  const seed = r() * 9;
+  animators.push({ obj: lamp, fn: (t) => { const s = Math.sin(t * 3 + seed) > 0.2 ? 0.4 : 0.14; lamp.scale.set(s, s, s); } });
+  return g;
+}
+function makeDish(parent, x, z, r) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
+  put(g, G.cyl, M.darkMetal, 0, 1.2, 0, 0.7, 2.4, 0.7);
+  const head = new THREE.Group(); head.position.y = 2.7; g.add(head);
+  const dish = put(head, G.cone, M.silver, 0, 0.5, 0.6, 3.6, 1.1, 3.6, -0.9);
+  dish.castShadow = true;
+  put(head, G.cyl, M.darkMetal, 0, 1.0, 1.3, 0.1, 1.6, 0.1, 0.9);
+  put(head, G.ball, M.neonCyan, 0, 1.35, 1.95, 0.32, 0.32, 0.32);
+  const seed = r() * 9;
+  animators.push({ obj: head, fn: (t) => { head.rotation.y = Math.sin(t * 0.45 + seed) * 0.8; } });
+  return g;
+}
+function makeHoloPlanet(parent, x, z, r) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
+  box(g, M.darkMetal, 2.4, 1.6, 2.4, 0, 0.8, 0);
+  put(g, G.cyl, M.neonPink, 0, 1.65, 0, 1.8, 0.12, 1.8);
+  const spin = new THREE.Group(); spin.position.y = 4.1; g.add(spin);
+  const planet = new THREE.Mesh(new THREE.SphereGeometry(1.35, 18, 12), M.holoBlue);
+  planet.castShadow = false; spin.add(planet);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.09, 8, 32), M.neonCyan);
+  ring.rotation.x = 1.25; ring.castShadow = false; spin.add(ring);
+  const seed = r() * 9;
+  animators.push({ obj: spin, fn: (t, dt) => { spin.rotation.y += dt * 0.7; spin.position.y = 4.1 + Math.sin(t * 0.9 + seed) * 0.25; } });
+  return g;
+}
 function makePowerup(parent, kind) {
   const g = new THREE.Group(); parent.add(g);
   if (kind === 'shield') {
@@ -892,7 +1114,7 @@ ambGeo.setAttribute('position', new THREE.BufferAttribute(ambPos, 3));
 const ambMat = new THREE.PointsMaterial({ color: 0xffb7d5, size: 0.17, map: softTex, transparent: true, opacity: 0.55, depthWrite: false });
 const ambPts = new THREE.Points(ambGeo, ambMat);
 scene.add(ambPts);
-const AMB_COLORS = [new THREE.Color(0xffb7d5), new THREE.Color(0xffffff), new THREE.Color(0x9fe8ff), new THREE.Color(0x7fffe0)];
+const AMB_COLORS = [new THREE.Color(0xffc98a), new THREE.Color(0xffffff), new THREE.Color(0x9fe8ff), new THREE.Color(0x7fffe0), new THREE.Color(0xc4b5fd)];
 
 // ---------------------------------------------------------------- particles
 const particles = [];
@@ -937,43 +1159,30 @@ function clearWorld() {
   animators.length = 0; windmillBlades.length = 0;
 }
 
-function biomeAt(dist) { return Math.floor(dist / BIOME_LEN) % 4; } // 0 canal, 1 arctic DC, 2 metro, 3 fab
+function biomeAt(dist) { return Math.floor(dist / BIOME_LEN) % 5; } // 0 docks, 1 arctic DC, 2 metro, 3 fab, 4 orbital
 
 function buildRowDecor(g, biome, rowIndex, r, zLocal) {
   if (biome === 0) {
-    // canal-city row: glossy flooded aqueduct street, stone walls, houses, pink trees
-    plane(g, M.canalTrack, 7, SEG, 0, 0.02, zLocal);
+    // ---- Neon Docks: dusk harbor boardwalk, containers, cranes, boats ----
+    plane(g, M.dockFloor, 48, SEG, 0, 0.0, zLocal);
+    plane(g, M.conveyor, 8.2, SEG, 0, 0.02, zLocal);
     for (const sx of [-1, 1]) {
-      box(g, M.stoneWall, 1.1, 1.5, SEG, sx * 4.15, 0.75 - 0.55, zLocal);
-      box(g, M.stoneWall, 1.1, 1.5, SEG, sx * 4.15, -0.35, zLocal);
-      plane(g, M.grass, 7, SEG, sx * 8.2, -0.02, zLocal);
-      if (r() < 0.5) makeHouse(g, sx * (10 + r() * 3), zLocal + (r() - 0.5) * 6, sx, r);
-      if (r() < 0.62) makeTree(g, sx * (5.6 + r() * 1.6), zLocal + (r() - 0.5) * 9, [M.pinkA, M.pinkB], 0.95 + r() * 0.3);
-      if (r() < 0.3) makeLamp(g, sx * 5.1, zLocal + (r() - 0.5) * 8);
-    }
-    // embankment train track, left side (as in the reference)
-    plane(g, M.sleeper, 3.2, SEG, -7.4, 0.12, zLocal);
-    box(g, M.rail, 0.14, 0.16, SEG, -8.1, 0.22, zLocal);
-    box(g, M.rail, 0.14, 0.16, SEG, -6.7, 0.22, zLocal);
-    // bridge every ~7 rows
-    if (rowIndex % 7 === 3) {
-      box(g, M.wood, 11.5, 0.35, 1.7, 0, 3.5, zLocal);
-      box(g, M.woodDark, 11.5, 0.5, 0.18, 0, 4.0, zLocal - 0.75);
-      box(g, M.woodDark, 11.5, 0.5, 0.18, 0, 4.0, zLocal + 0.75);
-      for (const px of [-5.2, -2.6, 0, 2.6, 5.2]) for (const pz of [-0.7, 0.7])
-        box(g, M.woodDark, 0.16, 0.9, 0.16, px, 4.05, zLocal + pz);
-      for (const sx of [-1, 1]) box(g, M.stoneWall, 1.4, 3.4, 1.9, sx * 5.1, 1.7, zLocal);
-    }
-    // festival lantern strings across the canal every ~9 rows
-    if (rowIndex % 9 === 4) makeLanternString(g, zLocal);
-    // aqueduct tunnel stretch every ~18 rows: pale-blue arch ribs over the
-    // deeper channel, echoing the half-pipe tunnel in the reference video.
-    if (rowIndex % 18 >= 15) {
-      plane(g, M.canalDeep, 7.4, SEG, 0, 0.035, zLocal);
-      for (let i = 0; i < 5; i++) {
-        put(g, G.torusHalf, M.tunnelBand, 0, 0.1, zLocal - SEG / 2 + 1.5 + i * 2.9);
+      box(g, M.neonAmber, 0.16, 0.14, SEG, sx * 4.05, 0.1, zLocal);
+      plane(g, M.canalDeep, 6.5, SEG, sx * 10.8, 0.015, zLocal);
+      // railing posts + rails along the water edge
+      for (let i = 0; i < 4; i++) box(g, M.darkMetal, 0.13, 1.0, 0.13, sx * 4.7, 0.5, zLocal - SEG / 2 + 1.8 + i * 3.5);
+      box(g, M.darkMetal, 0.1, 0.12, SEG, sx * 4.7, 0.98, zLocal);
+      box(g, M.darkMetal, 0.08, 0.1, SEG, sx * 4.7, 0.55, zLocal);
+      if (r() < 0.58) makeContainer(g, sx * (8.6 + r() * 2.6), zLocal + (r() - 0.5) * 6, sx, r);
+      if (r() < 0.22) makeBoat(g, sx * (10.4 + r() * 1.2), zLocal + (r() - 0.5) * 7, sx, r);
+      if (r() < 0.34) {
+        put(g, G.cyl, M.darkMetal, sx * 4.9, 1.7, zLocal + (r() - 0.5) * 8, 0.13, 3.4, 0.13);
+        put(g, G.ball, M.neonAmber, sx * 4.9, 3.5, zLocal, 0.36, 0.36, 0.36);
       }
+      if (r() < 0.2) { const c = makeCrateStack(g, false); c.position.set(sx * 5.6, 0, zLocal + (r() - 0.5) * 8); }
     }
+    if (rowIndex % 9 === 4) makeCrane(g, zLocal, rowIndex % 18 < 9 ? -1 : 1);
+    if (rowIndex % 10 === 5) makeLanternString(g, zLocal);
   } else if (biome === 1) {
     // ---- Arctic Data Center: snowfield, ice road, server modules under aurora ----
     plane(g, M.snowGround, 48, SEG, 0, 0.0, zLocal);
@@ -1020,7 +1229,7 @@ function buildRowDecor(g, biome, rowIndex, r, zLocal) {
       put(g, G.ball, M.neonAmber, -2.3, 4.3, zLocal + 0.24, 0.3, 0.3, 0.18);
       put(g, G.ball, M.sheep, -2.3, 3.85, zLocal + 0.24, 0.3, 0.3, 0.18);
     }
-  } else {
+  } else if (biome === 3) {
     // ---- Chip Fab: dusk cleanroom campus, circuit floor, racks, robot arms ----
     plane(g, M.circuitFloor, 44, SEG, 0, 0.0, zLocal);
     plane(g, M.conveyor, 6.6, SEG, 0, 0.03, zLocal);
@@ -1045,6 +1254,28 @@ function buildRowDecor(g, biome, rowIndex, r, zLocal) {
       box(g, M.darkMetal, 6.4, 2.9, 0.25, 0, 8.6, zLocal - 6.5);
       put(g, G.plane, ad, 0, 8.6, zLocal - 6.34, 6.0, 2.5, 1);
     }
+  } else {
+    // ---- Orbital Quantum Lab: starfield launch field in the Fab aesthetic ----
+    plane(g, M.circuitFloor, 46, SEG, 0, 0.0, zLocal);
+    plane(g, M.conveyor, 7.4, SEG, 0, 0.03, zLocal);
+    for (let i = 0; i < 8; i++) box(g, M.darkMetal, 7.4, 0.05, 0.32, 0, 0.07, zLocal - SEG / 2 + 0.9 + i * 1.75);
+    for (const sx of [-1, 1]) {
+      box(g, M.neonPink, 0.14, 0.12, SEG, sx * 3.85, 0.12, zLocal);
+      if (r() < 0.5) makeServerRack(g, sx * (6.6 + r() * 1.6), zLocal + (r() - 0.5) * 7, sx);
+      if (r() < 0.26) makeWaferStack(g, sx * (4.9 + r() * 1.2), zLocal + (r() - 0.5) * 8, r);
+      if (r() < 0.2) { const c = makeCrateStack(g, true); c.position.set(sx * 5.8, 0, zLocal + (r() - 0.5) * 7); }
+    }
+    if (rowIndex % 6 === 2) makeRobotArm(g, rowIndex % 12 < 6 ? -5.8 : 5.8, zLocal, rowIndex % 12 < 6 ? -1 : 1, r);
+    if (rowIndex % 13 === 6) makeRocket(g, rowIndex % 26 < 13 ? -11.5 : 11.5, zLocal, rowIndex % 26 < 13 ? -1 : 1, r);
+    if (rowIndex % 8 === 3) makeDish(g, rowIndex % 16 < 8 ? -7.6 : 7.6, zLocal + 1, r);
+    if (rowIndex % 15 === 9) makeHoloPlanet(g, rowIndex % 30 < 15 ? -9.5 : 9.5, zLocal, r);
+    if (rowIndex % 18 === 11) makeGiantChip(g, rowIndex % 36 < 18 ? -10.5 : 10.5, zLocal, rowIndex % 36 < 18 ? -1 : 1);
+    if (rowIndex % 3 === 0) {
+      for (const sx of [-1, 1]) put(g, G.cyl, M.darkMetal, sx * 6.8, 3.6, zLocal, 0.35, 7.2, 0.35);
+      box(g, M.darkMetal, 14.2, 0.4, 0.6, 0, 7.2, zLocal);
+      box(g, M.lampGlow, 9.5, 0.18, 0.4, 0, 6.95, zLocal);
+      box(g, M.neonPink, 14.2, 0.09, 0.1, 0, 6.78, zLocal + 0.32);
+    }
   }
 }
 
@@ -1060,7 +1291,7 @@ function spawnRow(rowDist) {
 
   const diff = ai.outputs.difficulty;
   const grace = rowDist < 45;
-  // --- ramp rows (arc of droplets over a chevron ramp, like the reference) ---
+  // --- ramp rows (arc of Core Cells over a chevron ramp, like the reference) ---
   const wantRamp = !grace && r() < 0.16 && rowDist - S.lastRampDist > 70;
   if (wantRamp) {
     S.lastRampDist = rowDist;
@@ -1068,13 +1299,13 @@ function spawnRow(rowDist) {
     const ramp = makeRamp(new THREE.Group());
     addEntity(ramp, 'ramp', LANES[lane], z - 1, { lane, r: 1.3 });
     for (let i = 0; i < 5; i++) {
-      const d = makeDroplet(new THREE.Group());
+      const d = makeCoreCell(new THREE.Group());
       const y = 1.1 + Math.sin((i / 4) * Math.PI) * 1.5;
       addEntity(d.g, 'drop', LANES[lane], z - 4.6 + i * 2.1, { lane, r: 0.55, y, core: d.core });
     }
     if (!S.rampHintShown && S.mode === 'playing') {
       S.rampHintShown = true;
-      showToast('🟨 Ride the chevron ramp for airtime + droplets!');
+      showToast('🟨 Ride the chevron ramp for airtime + Core Cells!');
     }
     return;
   }
@@ -1095,35 +1326,35 @@ function spawnRow(rowDist) {
     }
     for (const bl of blocked) {
       const roll = r();
-      if ((biome === 1 || biome === 2) && roll < 0.24) {
+      if (biome <= 2 && roll < 0.24) {
         // Metro drone: flies at jump height — stay LOW to pass under it
         addEntity(makeDrone(new THREE.Group()), 'drone', LANES[bl], z,
           { lane: bl, r: 1.05, dir: r() < 0.5 ? -1 : 1, baseX: LANES[bl], seed: r() * 9, y: 1.35 });
-      } else if (biome === 3 && roll < 0.26) {
+      } else if (biome >= 3 && roll < 0.26) {
         // Fab sweeper bot: patrols sideways across its lane
         addEntity(makeSweeperBot(new THREE.Group()), 'sweeper', LANES[bl], z,
           { lane: bl, r: 1.0, baseX: LANES[bl], seed: r() * 9 });
       } else if (flood[bl] > 0.5 && roll < 0.72) {
-        addEntity(makeFlood(new THREE.Group(), biome === 3 ? M.coolant : biome === 1 ? M.icePatch : M.flood), 'flood', LANES[bl], z, { lane: bl, r: 1.25 });
+        addEntity(makeFlood(new THREE.Group(), biome >= 3 ? M.coolant : biome === 1 ? M.icePatch : biome === 0 ? M.oilSlick : M.flood), 'flood', LANES[bl], z, { lane: bl, r: 1.25 });
         S.garbageLevel[bl] = clamp(S.garbageLevel[bl] + 0.1, 0, 1);
       } else if (roll < 0.62) {
-        const maker = biome >= 1 ? () => makeCrateStack(new THREE.Group(), biome === 3)
+        const maker = biome >= 1 ? () => makeCrateStack(new THREE.Group(), biome >= 3)
           : () => makeGarbage(new THREE.Group());
         addEntity(maker(), 'garbage', LANES[bl], z, { lane: bl, r: 1.05 });
         S.garbageLevel[bl] = clamp(S.garbageLevel[bl] + 0.3, 0, 1);
         ai.setGarbage(bl, S.garbageLevel[bl]);
       } else {
-        const maker = biome === 3 ? () => makeLaserBarrier(new THREE.Group()) : () => makeBarrier(new THREE.Group());
+        const maker = biome >= 3 ? () => makeLaserBarrier(new THREE.Group()) : () => makeBarrier(new THREE.Group());
         addEntity(maker(), 'barrier', LANES[bl], z, { lane: bl, r: 1.15 });
       }
     }
   }
-  // --- droplet lines ---
+  // --- Core Cell lines ---
   if (!grace && r() < 0.6) {
     const lane = (r() * 3) | 0;
     const n = 3 + ((r() * 3) | 0);
     for (let i = 0; i < n; i++) {
-      const d = makeDroplet(new THREE.Group());
+      const d = makeCoreCell(new THREE.Group());
       addEntity(d.g, 'drop', LANES[lane], z - 3 + i * 2.2, { lane, r: 0.55, y: 0.95, core: d.core });
     }
   }
@@ -1252,7 +1483,7 @@ function readSteer() {
   return s;
 }
 function autopilotSteer() {
-  // attract/demo driver: seek droplets, dodge imminent hazards, use ramps
+  // attract/demo driver: seek Core Cells, dodge imminent hazards, use ramps
   let target = 0, bestDrop = null, danger = null;
   for (const e of entities) {
     if (e.z < -34 || e.z > 1) continue;
@@ -1282,8 +1513,10 @@ function showToast(text, dur = 2400) {
 }
 function toggleAIPanel() { $('aiPanel').classList.toggle('hidden'); }
 function toggleSound() {
+  SoundFX.ensure();
   SoundFX.muted = !SoundFX.muted;
   $('btnSound').textContent = SoundFX.muted ? '🔇' : '🔊';
+  if (SoundFX.master) SoundFX.master.gain.value = SoundFX.muted ? 0 : 0.9;
   if (SoundFX.muted && SoundFX.rainGain) SoundFX.rainGain.gain.value = 0;
 }
 function togglePause() {
@@ -1355,6 +1588,7 @@ function resetRun() {
 }
 function startGame() {
   SoundFX.ensure();
+  SoundFX.startMusic();
   syncOptions();
   resetRun();
   S.mode = 'playing';
@@ -1364,9 +1598,10 @@ function startGame() {
   $('winMenu').classList.add('hidden');
   $('hud').classList.remove('hidden');
   $('aiPanel').classList.add('hidden'); // co-pilot on demand (robot button / H) — game first
-  showBanner('💧 Hover! Clean the drains — 🏁 finish at 2200 m', 2600);
+  showBanner('⚡ Hover! Collect Core Energy — 🏁 finish at 2750 m', 2600);
 }
 function toMenu() {
+  SoundFX.stopMusic();
   S.mode = 'menu';
   $('overMenu').classList.add('hidden'); $('pauseMenu').classList.add('hidden'); $('winMenu').classList.add('hidden');
   $('hud').classList.add('hidden'); $('menu').classList.remove('hidden');
@@ -1378,7 +1613,7 @@ function statsHTML() {
   return [
     [`${Math.floor(S.distance).toLocaleString()} m`, `${elapsed} elapsed · distance rolled`],
     [S.score.toLocaleString(), 'points'],
-    [S.cleaned, '💧 drains cleaned'],
+    [S.cleaned, '⚡ Core Cells collected'],
     [`x${S.bestCombo}`, '🔥 best combo'],
     [S.crashes, '💥 crashes'],
     [`${lat.avgMs.toFixed(3)} ms`, `AI inference avg · ${info.decisions} decisions`],
@@ -1386,7 +1621,7 @@ function statsHTML() {
 }
 function rankFor() {
   const v = S.score + S.resilience * 8 + S.bestCombo * 5;
-  return v >= 2800 ? 'S' : v >= 2000 ? 'A' : v >= 1200 ? 'B' : 'C';
+  return v >= 3800 ? 'S' : v >= 2600 ? 'A' : v >= 1600 ? 'B' : 'C';
 }
 function winRun() {
   if (S.mode !== 'playing') return;
@@ -1394,10 +1629,7 @@ function winRun() {
   S.finished = true;
   S.score += 500;
   burst(S.px, 2, -2, 30, 5, 7);
-  SoundFX.tone(523, 0.18, 'sine', 0.18);
-  setTimeout(() => SoundFX.tone(659, 0.18, 'sine', 0.18), 130);
-  setTimeout(() => SoundFX.tone(784, 0.2, 'sine', 0.18), 260);
-  setTimeout(() => SoundFX.tone(1046, 0.35, 'sine', 0.2), 390);
+  SoundFX.win();
   showBanner('🏆 CITY SAVED — you crossed the Intel City Gate!', 3600);
   setTimeout(() => {
     if (S.mode !== 'won') return;
@@ -1410,6 +1642,7 @@ function continueEndless() {
   $('winMenu').classList.add('hidden');
   S.mode = 'playing';
   S.rainTarget = 0; S.stormTimer = 14;
+  SoundFX.ensure(); SoundFX.startMusic();
   showBanner('∞ ENDLESS MODE — keep the streak alive!', 3000);
 }
 function gameOver() {
@@ -1417,13 +1650,15 @@ function gameOver() {
   S.mode = 'over';
   burst(S.px, 0.6, 0, 22, 4, 6);
   SoundFX.crash();
+  SoundFX.stopMusic();
+  setTimeout(() => SoundFX.tone(220, 0.5, 'triangle', 0.14, -90), 250);
   setTimeout(() => {
     if (S.mode !== 'over' || S.overShown) return;
     S.overShown = true;
-    $('overBlurb').textContent = S.distance > 1700
+    $('overBlurb').textContent = S.distance > 2400
       ? 'So close to the Intel City Gate — Chip overheated in the final stretch. One more run!'
-      : S.distance > 900
-        ? 'The canal gates held longer than most. The city engineers salute you.'
+      : S.distance > 1200
+        ? 'Deep into the districts — the city engineers salute you. One more run!'
         : 'Chip overheated! The City AI has logged what to fix — fly again.';
     $('finalStats').innerHTML = statsHTML();
     $('overMenu').classList.remove('hidden');
@@ -1464,7 +1699,7 @@ $('btnFull').addEventListener('click', () => {
 $('btnCopy').addEventListener('click', async () => {
   const lat = ai.latencyStats();
   const txt = `Drop Runner — Rebuild India | ${Math.floor(S.distance)} m, ${S.score} pts, ` +
-    `${S.cleaned} drains cleaned, ${S.crashes} crashes | City AI: ${ai.modelInfo().decisions} decisions, ` +
+    `${S.cleaned} Core Cells collected, ${S.crashes} crashes | City AI: ${ai.modelInfo().decisions} decisions, ` +
     `avg inference ${lat.avgMs.toFixed(3)} ms on-device (Intel CPU)`;
   try { await navigator.clipboard.writeText(txt); $('copyNote').textContent = 'Copied: ' + txt; }
   catch (e) { $('copyNote').textContent = txt; }
@@ -1508,8 +1743,8 @@ function crash(kind) {
   S.shake = 0.5;
   burst(S.px, 0.7, -0.5, 14, 3, 4);
   SoundFX.crash();
-  showToast(CRASH_MSGS[kind] || '💥 Crash! Resilience −12');
-  spawnPopup('−12% RESILIENCE', 'bad');
+  showToast(CRASH_MSGS[kind] || '💥 Crash! Chip integrity −12');
+  spawnPopup('💔 CRASH', 'bad');
   if (S.resilience <= 0) gameOver();
 }
 function comboMult() { return clamp(1 + Math.floor(S.combo / 5), 1, 5); }
@@ -1532,11 +1767,12 @@ function spawnPopup(text, cls = '', px = null, py = null) {
   setTimeout(() => el.remove(), 950);
 }
 const MISSIONS = [
-  { id: 'clean10', label: 'Clean 10 drains', check: () => S.cleaned >= 10, reward: 100 },
+  { id: 'clean10', label: 'Collect 10 Core Cells', check: () => S.cleaned >= 10, reward: 100 },
   { id: 'near3', label: 'Near-miss 3 hazards', check: () => S.nearMisses >= 3, reward: 150 },
   { id: 'metro', label: 'Reach Intel Metro', check: () => S.distance >= 1100, reward: 200 },
-  { id: 'clean40', label: 'Clean 40 drains', check: () => S.cleaned >= 40, reward: 300 },
+  { id: 'clean40', label: 'Collect 40 Core Cells', check: () => S.cleaned >= 40, reward: 300 },
   { id: 'fab', label: 'Reach the Chip Fab', check: () => S.distance >= 1650, reward: 300 },
+  { id: 'orbital', label: 'Reach the Orbital Lab', check: () => S.distance >= 2200, reward: 350 },
 ];
 function checkMissions() {
   if (S.mode !== 'playing') return;
@@ -1544,7 +1780,7 @@ function checkMissions() {
     if (!S.missionsDone[m.id] && m.check()) {
       S.missionsDone[m.id] = true;
       S.score += m.reward;
-      SoundFX.tone(660, 0.12, 'sine', 0.16); setTimeout(() => SoundFX.tone(990, 0.18, 'sine', 0.16), 90);
+      SoundFX.powerup();
       showToast(`🎯 Mission complete: ${m.label} (+${m.reward})`);
       spawnPopup(`+${m.reward} MISSION`, 'gold');
     }
@@ -1553,6 +1789,7 @@ function checkMissions() {
   if (lvl > S.level) {
     S.level = lvl;
     showToast(`⬆️ Level ${lvl}! Chip core burning brighter`);
+    SoundFX.levelup();
     spawnPopup(`LEVEL ${lvl}`, 'gold');
     burst(S.px, 1, 0, 16, 3, 5);
   }
@@ -1585,10 +1822,11 @@ function update(dt) {
   // --- storm cycle ---
   S.stormTimer -= dt;
   const stormByBiome = [
-    ['🌧️ Storm surge — flood risk rising!', 0.9],
+    ['🌧️ Harbor storm — flood risk rising!', 0.85],
     ['❄️ Snow flurry — aurora skies, slippery ice!', 0.55],
     ['🌧️ Metro downpour — flood risk rising!', 0.7],
     ['🏭 Fab mist surge — coolant levels rising', 0.4],
+    ['☄️ Solar storm — quantum fields surging!', 0.5],
   ];
   if (S.rainTarget === 0 && S.stormTimer <= 0) {
     const st = stormByBiome[biomeAt(S.distance)];
@@ -1606,17 +1844,19 @@ function update(dt) {
   if (zoneRaw !== S.lastZone) {
     if (S.lastZone !== -1 && playing) {
       const chapters = [
-        '🌸 District 1 · Canal City — clean the flooded drains!',
+        '🌃 District 1 · Neon Docks — mind the patrol drones!',
         '❄️ District 2 · Arctic Data Center — patrol drones at jump height, stay low!',
         '🌆 District 3 · Intel Metro — drones fly at jump height: stay grounded under them!',
         '🏭 District 4 · Chip Fab — dodge the sweeper bots!',
+        '🚀 District 5 · Orbital Quantum Lab — lasers, sweepers, almost home!',
       ];
       showBanner(chapters[zoneRaw], 3400);
+      SoundFX.setBiome(zoneRaw);
       SoundFX.tone(523, 0.18, 'sine', 0.15); setTimeout(() => SoundFX.tone(784, 0.24, 'sine', 0.15), 110);
     }
     S.lastZone = zoneRaw;
   }
-  if (!S.finished && S.distance > 1920 && S.distance < WIN_DIST) {
+  if (!S.finished && S.distance > WIN_DIST - 280 && S.distance < WIN_DIST) {
     if (!S.finalStormWarned) {
       S.finalStormWarned = true;
       if (playing) showBanner('⛈️ FINAL STORM — hold on to the Intel City Gate!', 3400);
@@ -1718,7 +1958,7 @@ function update(dt) {
     // collisions
     const dx = S.px - e.x;
     if (e.kind === 'drop' && !e.hit) {
-      // magnet powerup pulls nearby droplets toward Chip
+      // magnet powerup pulls nearby Core Cells toward Chip
       if (playing && S.time < S.magnetUntil && e.z < 1 && e.z > -9 && dx * dx + e.z * e.z < 22) {
         e.x += (S.px - e.x) * dt * 7; e.obj.position.x = e.x;
       }
@@ -1734,7 +1974,7 @@ function update(dt) {
           scorePopupAt(e.x, e.obj.position.y + 0.4, e.z, comboMult() > 1 ? `+${pts} x${comboMult()}` : `+${pts}`);
         }
         burst(e.x, e.obj.position.y, e.z, 6, 2, 3);
-        SoundFX.collect();
+        SoundFX.collect(S.combo);
       }
     } else if ((e.kind === 'garbage' || e.kind === 'tractor' || e.kind === 'sweeper') && !e.hit) {
       const rr = e.r + 0.38;
@@ -1760,7 +2000,7 @@ function update(dt) {
           showToast('🧲 Magnet cores active for 10s!');
           spawnPopup('MAGNET +25', 'gold');
         }
-        SoundFX.tone(740, 0.15, 'sine', 0.18); setTimeout(() => SoundFX.tone(1100, 0.2, 'sine', 0.15), 70);
+        SoundFX.powerup();
       }
     }
     // near miss: a hazard sweeps past you closely, untouched
@@ -1768,6 +2008,7 @@ function update(dt) {
       e.passed = true;
       if ((e.kind === 'garbage' || e.kind === 'barrier' || e.kind === 'sweeper') && !e.hit && Math.abs(dx) < 1.75 && playing) {
         S.nearMisses++; pushEvent('near'); S.score += 5;
+        SoundFX.nearMiss();
         if (S.nearMisses % 3 === 0) showToast('😮 Near miss! +5');
       }
     }
@@ -1800,8 +2041,11 @@ function update(dt) {
   // --- scheduled events ---
   const zoneNow = biomeAt(S.distance + 30);
   if (S.distance > S.nextTrainAt) {
-    S.nextTrainAt = S.distance + 2600 + Math.random() * 900;
-    if (zoneNow === 0) spawnTrain();
+    S.nextTrainAt = S.distance + 1400 + Math.random() * 700;
+    if (zoneNow === 0) {
+      spawnDrone();
+      if (playing) showBanner('🛸 Dock patrol drone ahead — stay low!', 2200);
+    }
   }
   if (S.distance > S.nextFlockAt) {
     // District 2 event: a patrol drone swoops across the ice road
@@ -1879,19 +2123,19 @@ function update(dt) {
   const desiredSky = new THREE.Color(BIOME_META[zoneAtm].sky).lerp(new THREE.Color(0x5f7589), rain * 0.85);
   scene.background.lerp(desiredSky, 1 - Math.exp(-dt * 1.6));
   scene.fog.color.copy(scene.background);
-  if (cloudMatRef) cloudMatRef.color.lerp(new THREE.Color(zoneAtm === 1 || zoneAtm === 3 ? 0x54687e : 0xffffff), 1 - Math.exp(-dt * 2));
+  if (cloudMatRef) cloudMatRef.color.lerp(new THREE.Color(zoneAtm === 1 || zoneAtm >= 3 ? 0x54687e : 0xffffff), 1 - Math.exp(-dt * 2));
   sun.position.set(S.px + 16, 27, 7);
   sun.target.position.set(S.px, 0, -12);
   sun.target.updateMatrixWorld();
-  sun.intensity = lerp(zoneAtm === 3 ? 0.95 : 1.7, 0.7, rain);
-  hemi.intensity = lerp(zoneAtm === 3 ? 0.75 : 1.05, 0.8, rain);
-  M.canalTrack.color.setHex(0xa9d9f2).lerp(new THREE.Color(0x5f97b5), rain * 0.8);
+  sun.intensity = lerp(zoneAtm >= 3 ? 0.95 : 1.7, 0.7, rain);
+  hemi.intensity = lerp(zoneAtm >= 3 ? 0.75 : 1.05, 0.8, rain);
   M.baseGround.color.lerp(new THREE.Color(BIOME_META[zoneAtm].ground), 1 - Math.exp(-dt * 2));
   // ambient particles: drift, wrap around the camera, tint per biome
   ambMat.color.lerp(AMB_COLORS[zoneAtm], 1 - Math.exp(-dt * 1.5));
   ambMat.size = zoneAtm === 1 ? 0.3 : 0.17;
   ambMat.opacity = zoneAtm === 1 ? 0.5 + rain * 0.45 : 0.55;
   auroraGroup.visible = zoneAtm === 1;
+  starGroup.visible = zoneAtm === 4;
   {
     const arr = ambGeo.attributes.position.array;
     for (let i = 0; i < AMB_N; i++) {
@@ -1937,13 +2181,11 @@ function updateHUD(force) {
     const jf = $('journeyFill');
     if (jf) jf.style.width = clamp(S.distance / WIN_DIST * 100, 0, 100) + '%';
   }
-  const res = Math.round(S.resilience);
-  $('resPct').textContent = res + '%';
-  const rb = $('resBar'); rb.style.width = res + '%';
-  rb.style.background = res < 30 ? '#ff5d5d' : res < 55 ? '#ffc53d' : '#17b9a5';
-  const d = Math.round(ai.outputs.difficulty * 100);
-  $('diffPct').textContent = d + '%';
-  $('diffBar').style.width = d + '%';
+  const hearts = clamp(Math.ceil(S.resilience / 20), 0, 5);
+  if (S._heartsShown !== hearts) {
+    S._heartsShown = hearts;
+    $('hearts').textContent = '❤️'.repeat(hearts) + '🖤'.repeat(5 - hearts);
+  }
   $('hudSpeed').textContent = Math.round(S.speed * 3.6);
   if (!$('aiPanel').classList.contains('hidden') && ai.features) {
     ai.features.forEach((v, i) => {
