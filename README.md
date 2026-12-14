@@ -94,7 +94,8 @@ a forced **final storm** in the last 300 m.
 crates, jumpable striped + laser barriers, flood, ice & coolant puddles (slow you),
 Metro/Arctic **drones flying at jump height (stay low!)**, Fab/Orbital
 **sweeper bots** patrolling sideways, and a **freight train crossing** the Docks
-(brake and let it pass — it has full collision and costs a heart).
+with real collision — dodge it three ways: brake (↓) and let it pass, **jump
+the low flatcar** (marked with a bouncing green arrow), or thread a coupling gap.
 **Boost pads** (⚡ chevron pads) speed Chip up for 2.6 s — while boosting you
 **smash through** crates and barriers for bonus points.
 Collect ⚡ Core Cells to charge the city; every 30 cells repairs +1 ❤️.
@@ -170,10 +171,14 @@ Toggle with `M` or the 🔊 button.
 ## Graphics
 
 Stylised low-poly PBR with **PCF soft shadows** (sun shadow-box follows the
-player), **UnrealBloom** post-processing (vendored Three.js addons) so Chip’s
-die, lamps, billboards and Fab lights genuinely glow, per-biome skies/fog
-(Fab is a moody dusk, the Arctic a starry aurora night), and ambient particles
-(dock sparks, falling snow, metro sparkles, fab dust, orbital stardust). An **auto-quality governor** steps bloom → shadows →
+player), **environment reflections** (PMREM RoomEnvironment at 0.35 intensity
+for metals/water/circuit floors), a **gradient sky dome + sun glow** tinted
+per district, a cool fill light, and **UnrealBloom** post-processing
+(vendored Three.js addons) so Chip’s die, lamps, billboards and Fab lights
+genuinely glow. Per-biome skies/fog (Fab is a moody dusk, the Arctic a starry
+aurora night, Orbital a starfield), Chip’s thruster glow, and ambient
+particles (dock sparks, falling snow, metro sparkles, fab dust, orbital
+stardust). An **auto-quality governor** steps bloom → shadows/env →
 pixel-ratio down if FPS drops, so the demo stays smooth on Intel iGPUs.
 
 ## Submission checklist (deadline: 15 Dec 2026, 12:00 PM)

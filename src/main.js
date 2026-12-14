@@ -12,6 +12,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CityAI, FEATURE_NAMES, flockStep } from './ai.js';
 
 const $ = (id) => document.getElementById(id);
@@ -222,10 +223,16 @@ $('scene').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8ecfee);
-scene.fog = new THREE.Fog(0x9fd4ef, 48, 132);
+scene.fog = new THREE.Fog(0x9fd4ef, 52, 140);
 const camera = new THREE.PerspectiveCamera(64, 1, 0.1, 400);
 
 const hemi = new THREE.HemisphereLight(0xd8f1ff, 0xe8a35c, 1.05); scene.add(hemi);
+const fillLight = new THREE.DirectionalLight(0x9fd4ff, 0.5);
+fillLight.position.set(-16, 12, -20); scene.add(fillLight);
+try {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+} catch (e) { /* reflections are a bonus, not a requirement */ }
 const sun = new THREE.DirectionalLight(0xfff1d6, 1.7); sun.position.set(16, 28, 8); scene.add(sun);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -504,6 +511,18 @@ const starGroup = new THREE.Group(); scene.add(starGroup);
   starGroup.visible = false;
 }
 
+// Gradient sky dome + sun glow sprite (tinted per district in update())
+const skyTex = canvasTex(16, 256, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, '#7fb2dd'); gr.addColorStop(0.55, '#cfe9f7'); gr.addColorStop(1, '#ffffff');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+});
+const skyDomeMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false });
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(230, 24, 14), skyDomeMat);
+skyDome.renderOrder = -1; scene.add(skyDome);
+const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0xfff0b8, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+sunSprite.scale.set(34, 34, 1); sunSprite.position.set(88, 78, -190); scene.add(sunSprite);
+
 // ---------------------------------------------------------------- materials & geometry
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0.0, ...o });
 const M = {
@@ -599,6 +618,11 @@ M.oilSlick = std(0x151a22, { roughness: 0.12, metalness: 0.35, transparent: true
 M.rocketWhite = std(0xf2f4f6, { roughness: 0.35, metalness: 0.4 });
 M.containersDark = std(0x2c3947, { roughness: 0.6, metalness: 0.4 });
 const hazardMats = [M.garbage, M.garbageBag, M.barrier, M.cone, M.flood];
+for (const m of Object.values(M)) {
+  for (const mm of (Array.isArray(m) ? m : [m])) {
+    if (mm && 'envMapIntensity' in mm) mm.envMapIntensity = 0.35;
+  }
+}
 
 const G = {
   box: new THREE.BoxGeometry(1, 1, 1),
@@ -1017,9 +1041,18 @@ function makeHoloPlanet(parent, x, z, r) {
   animators.push({ obj: spin, fn: (t, dt) => { spin.rotation.y += dt * 0.7; spin.position.y = 4.1 + Math.sin(t * 0.9 + seed) * 0.25; } });
   return g;
 }
+// Train segments along local X (loco leads at +x). The flatcar (off -3.4) is
+// LOW — jump it. Gaps between cars can be threaded. Others always crash.
+const TRAIN_SEGS = [
+  { off: 10.2, half: 2.6, top: 99 },
+  { off: 3.4, half: 3.1, top: 99 },
+  { off: -3.4, half: 3.1, top: 1.05 },
+  { off: -10.2, half: 3.0, top: 99 },
+];
 function makeTrainCrossing(parent) {
   // Freight train crossing the whole track sideways (loco leads at +x local).
   const g = new THREE.Group(); parent.add(g);
+  const flatEdgeMat = std(0x0d3319, { emissive: 0x2dff6a, emissiveIntensity: 1.8, roughness: 0.4 });
   const carXs = [0, 6.8, 13.6, 20.4];
   carXs.forEach((cx, i) => {
     const car = new THREE.Group(); car.position.x = 10.2 - cx; g.add(car);
@@ -1030,6 +1063,14 @@ function makeTrainCrossing(parent) {
       put(car, G.ball, M.lampGlow, 2.42, 1.5, -0.7, 0.3, 0.3, 0.3);
       put(car, G.ball, M.lampGlow, 2.42, 1.5, 0.7, 0.3, 0.3, 0.3);
       box(car, M.neonCyan, 0.12, 0.3, 2.2, 2.32, 2.85, 0);
+    } else if (i === 2) {
+      // LOW FLATCAR — jump over it (green edges + bouncing arrow marker)
+      box(car, M.darkMetal, 5.8, 0.55, 2.2, 0, 0.72, 0);
+      box(car, M.conveyor, 5.8, 0.16, 2.24, 0, 1.05, 0);
+      for (const sz of [-1, 1]) box(car, flatEdgeMat, 5.8, 0.14, 0.14, 0, 1.16, sz * 1.05);
+      const arrow = put(car, G.cone, flatEdgeMat, 0, 4.3, 0, 1.15, 1.7, 1.15, 0, 0, Math.PI);
+      arrow.castShadow = false;
+      animators.push({ obj: arrow, fn: (t) => { arrow.position.y = 4.3 + Math.sin(t * 3.2) * 0.3; } });
     } else {
       box(car, M.darkMetal, 5.8, 0.5, 2.2, 0, 0.75, 0);
       box(car, M.containers[(i - 1) % M.containers.length], 5.4, 2.2, 2.1, 0, 2.1, 0);
@@ -1124,6 +1165,8 @@ const chipInner = new THREE.Group(); playerG.add(chipInner);
 }
 const thruster = put(chipInner, G.cone, M.neonCyan, 0, -0.32, 0, 0.5, 0.55, 0.5, Math.PI);
 thruster.castShadow = false;
+const thrusterGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0x55ccff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+thrusterGlow.scale.set(1.7, 1.7, 1); thrusterGlow.position.set(0, -0.35, 0); chipInner.add(thrusterGlow);
 const shieldBubble = put(playerG, G.ball, new THREE.MeshBasicMaterial({ color: 0x4fd8ff, transparent: true, opacity: 0.18, depthWrite: false }), 0, 0.05, 0, 1.7, 1.45, 1.7);
 shieldBubble.visible = false; shieldBubble.castShadow = false;
 const playerLight = new THREE.PointLight(0x55ccff, 3, 7, 1.8); playerLight.position.set(0, 0.15, 0.4); playerG.add(playerLight);
@@ -1446,10 +1489,10 @@ function spawnTractor() {
 function spawnTrainCrossing() {
   const dir = Math.random() < 0.5 ? 1 : -1;
   const train = makeTrainCrossing(new THREE.Group());
-  const e = addEntity(train, 'trainx', dir > 0 ? -26 : 26, -58, { r: 0, dir, selfSpeed: 0 });
+  const e = addEntity(train, 'trainx', dir > 0 ? -30 : 30, -66, { r: 0, dir, selfSpeed: 0 });
   e.obj.rotation.y = dir > 0 ? 0 : Math.PI;
   SoundFX.horn();
-  if (S.mode === 'playing') showBanner('🚆 Train crossing ahead — brake and let it pass!', 2600);
+  if (S.mode === 'playing') showBanner('🚆 Train! Brake ↓ to wait, jump the low flatcar 🟩, or thread a gap!', 3000);
 }
 function spawnBoostPad(z = -42, x = 0) {
   addEntity(makeBoostPad(new THREE.Group()), 'boost', x, z, { r: 1.2 });
@@ -1906,7 +1949,7 @@ function update(dt) {
   else if (attract) {
     targetSpeed = 15 + (S.time < S.boostUntil ? 9 : 0);
     for (const e of entities) {
-      if (e.kind === 'trainx' && e.z > -36 && e.z < -6 && S.px > e.x - 15 && S.px < e.x + 15) { targetSpeed = 5; break; }
+      if (e.kind === 'trainx' && e.z > -44 && e.z < -6 && S.px > e.x - 16 && S.px < e.x + 16) { targetSpeed = 5; break; }
     }
   }
   else {
@@ -1957,8 +2000,8 @@ function update(dt) {
       if (e.x > 10 || e.x < -10) { scene.remove(e.obj); entities.splice(i, 1); continue; }
     }
     if (e.kind === 'trainx') {
-      e.x += e.dir * 7.5 * dt; e.obj.position.x = e.x;
-      if (e.x > 38 || e.x < -38) { scene.remove(e.obj); entities.splice(i, 1); continue; }
+      e.x += e.dir * 8.5 * dt; e.obj.position.x = e.x;
+      if (e.x > 42 || e.x < -42) { scene.remove(e.obj); entities.splice(i, 1); continue; }
     }
     if (e.kind === 'drone') {
       e.x += e.dir * dt * 1.7;
@@ -2041,7 +2084,12 @@ function update(dt) {
       const rr = e.r + 0.35;
       if (dx * dx + e.z * e.z < rr * rr && S.py > 0.55) { e.hit = true; crash('drone'); }
     } else if (e.kind === 'trainx' && !e.hit) {
-      if (Math.abs(e.z) < 1.5 && S.px > e.x - 13 && S.px < e.x + 13 && S.py < 2.4) { e.hit = true; crash('train'); }
+      if (Math.abs(e.z) < 1.5) {
+        for (const seg of TRAIN_SEGS) {
+          const segX = e.x + (e.dir > 0 ? seg.off : -seg.off);
+          if (Math.abs(S.px - segX) < seg.half + 0.35 && S.py < seg.top) { e.hit = true; crash('train'); break; }
+        }
+      }
     }
     if (e.kind === 'powerup' && !e.hit) {
       const dy = (S.py + 0.6) - e.obj.position.y;
@@ -2152,6 +2200,8 @@ function update(dt) {
   const blink = S.time < S.invulnUntil && Math.floor(S.time * 12) % 2 === 0;
   chipInner.visible = !blink;
   thruster.scale.set(0.5, S.grounded ? 0.36 + Math.sin(S.time * 28) * 0.08 : 0.85, 0.5);
+  thrusterGlow.material.opacity = S.grounded ? 0.42 + Math.sin(S.time * 24) * 0.09 : 0.75;
+  { const gs = S.grounded ? 1.5 : 2.3; thrusterGlow.scale.set(gs, gs, 1); }
   shieldBubble.visible = S.shield;
   if (S.shield) { const s = 1.75 + Math.sin(S.time * 5) * 0.09; shieldBubble.scale.set(s, s * 0.82, s); }
   playerLight.intensity = 2.6 + Math.min(S.level, 8) * 0.45;
@@ -2161,7 +2211,7 @@ function update(dt) {
   playerRing.scale.set(2.3 * ringS, 2.3 * ringS, 1);
   playerShadow.position.set(S.px, 0.035, 0);
   playerShadow.scale.setScalar(clamp(1 - S.py * 0.12, 0.4, 1));
-  if ((playing || attract) && S.grounded && Math.random() < dt * 22)
+  if ((playing || attract) && S.grounded && Math.random() < dt * (S.time < S.boostUntil ? 70 : 20))
     burst(S.px, 0.3, 0.35, 1, 0.8, 0.6);
 
   // --- atmosphere ---
@@ -2183,6 +2233,8 @@ function update(dt) {
   const desiredSky = new THREE.Color(BIOME_META[zoneAtm].sky).lerp(new THREE.Color(0x5f7589), rain * 0.85);
   scene.background.lerp(desiredSky, 1 - Math.exp(-dt * 1.6));
   scene.fog.color.copy(scene.background);
+  skyDomeMat.color.copy(desiredSky).lerp(new THREE.Color(0xffffff), (zoneAtm >= 3 || zoneAtm === 1) ? 0.12 : 0.25);
+  sunSprite.material.opacity = (zoneAtm >= 3 || zoneAtm === 1 ? 0.15 : 0.55) * (1 - rain * 0.8);
   if (cloudMatRef) cloudMatRef.color.lerp(new THREE.Color(zoneAtm === 1 || zoneAtm >= 3 ? 0x54687e : 0xffffff), 1 - Math.exp(-dt * 2));
   sun.position.set(S.px + 16, 27, 7);
   sun.target.position.set(S.px, 0, -12);
@@ -2264,6 +2316,7 @@ function applyQuality() {
     if (S.mode === 'playing' && !qualityToastShown) { qualityToastShown = true; showToast('⚙️ Graphics auto-tuned: bloom off for smooth FPS'); }
   } else if (qualityLevel === 2) {
     sun.castShadow = false;
+    scene.environment = null;
     renderer.setPixelRatio(1);
     if (composer) composer.setSize(innerWidth, innerHeight);
     if (S.mode === 'playing' && !qualityToastShown) { qualityToastShown = true; showToast('⚙️ Graphics auto-tuned for smooth FPS'); }
@@ -2311,7 +2364,7 @@ loop();
 window.__game = {
   state: S, ai, startGame, resetRun, spawnRow, spawnTrain, spawnTractor, spawnFlock, spawnMonorail,
   spawnDrone, spawnSweeper, spawnPowerup, spawnTrainCrossing, spawnBoostPad,
-  setQuality: (n) => { qualityLevel = n; if (n >= 1) useBloom = false; if (n >= 2) { sun.castShadow = false; renderer.setPixelRatio(1); } },
+  setQuality: (n) => { qualityLevel = n; if (n >= 1) useBloom = false; if (n >= 2) { sun.castShadow = false; scene.environment = null; renderer.setPixelRatio(1); } },
   crash, gameOver, winRun, continueEndless,
   benchmark: (n) => ai.benchmark(n),
   setSpeed: (v) => { S.speed = v; },
