@@ -164,9 +164,11 @@ behind the menu), `?autostart=1` (skip menu), `?dist=620` (Arctic Data Center),
 ## Sound
 
 Fully procedural WebAudio (no audio files): a per-district music sequencer
-(kick/hats/bass/arpeggio with echo, tempo+key change per district), plus
-synthesised SFX — combo-pitched Core Cell chimes, jump/crash/near-miss
-whooshes, powerup and level-up jingles, a win fanfare, and rain/snow noise.
+(kick/hats/bass/arpeggio with echo, tempo+key change per district) woven with
+a **nostalgic music-box bell motif** every four bars, the classic five-note
+startup **bong** chime when a run starts and at the win, plus synthesised
+SFX — combo-pitched Core Cell chimes, jump/crash/near-miss whooshes, powerup
+and level-up jingles, a win fanfare, and rain/snow noise.
 Toggle with `M` or the 🔊 button.
 
 ## Graphics
@@ -216,10 +218,11 @@ Per the problem statement, submit **before the deadline**:
 - `tests/`, `tools/` — unit tests, training, benchmarks, OpenVINO export
 
 All art is procedural/low-poly generated in code (canvas textures for brick,
-chevrons, wheat, train livery). The **official Intel logo** (`assets/intel-logo-*.svg`,
-from Wikimedia Commons) is used in the menu/win strips and stamped onto Chip’s
-die, billboards, crates and the finish banner. Intel and the Intel logo are
-trademarks of Intel Corporation; shown here for the Game for Good 2026 event.
+chevrons, wheat, train livery). The **official Intel logo** (`assets/intellogo.png`,
+supplied by the team and cropped square) appears in the menu/HUD/win strips
+and is stamped onto Chip’s die, Metro billboards, crates and the finish
+banner. Intel and the Intel logo are trademarks of Intel Corporation; shown
+here for the Game for Good 2026 event.
 
 ## Known limitations / future work
 

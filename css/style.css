@@ -110,7 +110,8 @@ kbd{background:rgba(255,255,255,.14); border:1px solid var(--line); border-botto
 /* ---------- Intel branding, journey, combo, popups, win ---------- */
 .intel-strip{display:flex; align-items:center; gap:10px; background:#0068b5; color:#fff; border-radius:12px;
   padding:8px 14px; font-size:.72rem; font-weight:800; letter-spacing:.14em; margin-bottom:12px; flex-wrap:wrap}
-.intel-logo-img{height:22px; width:auto; background:#fff; border-radius:8px; padding:3px 10px}
+.intel-logo-img{height:30px; width:30px; object-fit:cover; border-radius:7px; flex:none}
+.hud-logo{width:34px; height:34px; border-radius:8px; float:right; margin:1px 0 0 8px}
 .lvl{background:#0068b5; color:#fff; border-radius:99px; padding:1px 8px; font-weight:800}
 #hearts{font-size:1.05rem; letter-spacing:.14em; margin-top:3px; text-shadow:0 1px 4px rgba(0,0,0,.5)}
 #hearts.hit{animation:heartPop .4s ease-out}

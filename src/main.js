@@ -152,13 +152,26 @@ const SoundFX = {
   boost() { this.noiseHit(0.45, 0.16, 'bandpass', 300, 3400); this.tone(420, 0.35, 'sawtooth', 0.05, 700); },
   smash() { this.noiseHit(0.22, 0.22, 'lowpass', 2600, 300); this.tone(170, 0.18, 'square', 0.12, -80); },
   horn() { this.tone(311, 0.45, 'sawtooth', 0.1); this.tone(370, 0.45, 'sawtooth', 0.08); },
+  bellAt(freq, t, gain = 0.12, dest = null) {
+    // music-box bell: fundamental + inharmonic partials, long decay
+    this.toneAt(freq, t, 0.7, 'sine', gain, dest);
+    this.toneAt(freq * 2.76, t, 0.28, 'sine', gain * 0.35, dest);
+    this.toneAt(freq * 5.4, t, 0.12, 'sine', gain * 0.12, dest);
+  },
+  bong(delay = 0) {
+    // the nostalgic five-note startup chime every 90s kid remembers (C-G-E-A-F)
+    if (!this.ctx || this.muted) return;
+    const t0 = this.ctx.currentTime + delay;
+    [523.25, 392.0, 329.63, 440.0, 349.23].forEach((f, i) => this.bellAt(f, t0 + i * 0.11, 0.16));
+  },
   levelup() { if (!this.ctx || this.muted) return; [440, 554, 659, 880].forEach((f, i) => this.toneAt(f, this.ctx.currentTime + i * 0.08, 0.2, 'triangle', 0.14)); },
   win() {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
+    this.bong();
     [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => {
-      this.toneAt(f, t + i * 0.13, 0.3, 'triangle', 0.17);
-      this.toneAt(f / 2, t + i * 0.13, 0.3, 'sine', 0.1);
+      this.toneAt(f, t + 0.6 + i * 0.13, 0.3, 'triangle', 0.17);
+      this.toneAt(f / 2, t + 0.6 + i * 0.13, 0.3, 'sine', 0.1);
     });
   },
   ui() { this.tone(820, 0.06, 'sine', 0.07); },
@@ -206,6 +219,14 @@ const SoundFX = {
       const f = root * 4 * Math.pow(2, scale[(s >> 1) % 8] / 12);
       this.toneAt(f, t, 0.11, 'triangle', 0.085, M);
       if (this.delaySend) this.toneAt(f, t, 0.11, 'triangle', 0.05, this.delaySend);
+    }
+    if (s % 64 === 0) {                                                                // nostalgic music-box motif (once per 4 bars)
+      const motif = [12, 7, 4, 9, 5];
+      motif.forEach((semi, i) => {
+        const f = root * 4 * Math.pow(2, semi / 12);
+        this.bellAt(f, t + i * stepDur * 3, 0.07, M);
+        if (this.delaySend) this.bellAt(f, t + i * stepDur * 3, 0.045, this.delaySend);
+      });
     }
   },
 };
@@ -1118,30 +1139,28 @@ function makePowerup(parent, kind) {
   return g;
 }
 const finishTex = adTexMake('FINISH', 'INTEL CITY GATE · 2750m', '#0068b5', '#ffffff');
-// Stamp the official Intel logos (assets/intel-logo-*.svg, Wikimedia Commons)
-// onto Chip's die, the Metro billboards, crates and the finish banner.
+// Stamp the official Intel logo (assets/intellogo.png, supplied by the team)
+// onto Chip's die, the billboards, crates and the finish banner.
 {
   const stamp = (tex, img, x, y, w, h) => {
     const c = tex.image; if (!c || !c.getContext) return;
     c.getContext('2d').drawImage(img, x, y, w, h); tex.needsUpdate = true;
   };
   const ll = new THREE.TextureLoader();
-  ll.load('assets/intel-logo-darkblue.svg', (tex) => {
-    stamp(M.ads[1].map, tex.image, 336, 16, 156, 61);
-  });
-  ll.load('assets/intel-logo-lightblue.svg', (tex) => {
+  ll.load('assets/intellogo.png', (tex) => {
     const img = tex.image;
     const dc = dieTopTex.image;
     if (dc && dc.getContext) {
       const g = dc.getContext('2d');
-      g.fillStyle = '#0a2c5e'; g.fillRect(36, 158, 184, 90);
-      g.drawImage(img, 64, 170, 128, 50);
+      g.fillStyle = '#0a2c5e'; g.fillRect(54, 124, 148, 124);
+      g.drawImage(img, 68, 130, 120, 120);
       dieTopTex.needsUpdate = true;
     }
-    stamp(finishTex, img, 22, 192, 124, 49);
-    stamp(M.ads[0].map, img, 22, 192, 124, 49);
-    stamp(M.ads[3].map, img, 22, 192, 124, 49);
-    stamp(crateTex, img, 16, 36, 96, 38);
+    stamp(finishTex, img, 18, 68, 120, 120);
+    stamp(M.ads[0].map, img, 18, 138, 118, 118);
+    stamp(M.ads[1].map, img, 18, 138, 118, 118);
+    stamp(M.ads[3].map, img, 18, 138, 118, 118);
+    stamp(crateTex, img, 22, 22, 84, 84);
   });
 }
 function makeFinishGate(parent) {
@@ -1684,6 +1703,7 @@ function resetRun() {
 function startGame() {
   SoundFX.ensure();
   SoundFX.startMusic();
+  SoundFX.bong(0.05);
   syncOptions();
   resetRun();
   S.mode = 'playing';
