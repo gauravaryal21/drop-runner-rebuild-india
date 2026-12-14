@@ -33,25 +33,14 @@
   </div>
 
   <div class="hud-buttons">
-    <button id="btnAI" class="icon-btn" aria-label="Toggle Intel AI panel" title="Intel AI panel (H)">🤖</button>
     <button id="btnSound" class="icon-btn" aria-label="Toggle sound" title="Sound (M)">🔊</button>
     <button id="btnPause" class="icon-btn" aria-label="Pause" title="Pause (P)">⏸️</button>
     <button id="btnFull" class="icon-btn" aria-label="Fullscreen" title="Fullscreen">⛶</button>
   </div>
 
-  <aside id="aiPanel" class="card">
-    <h3>🤖 Intel AI Co-Pilot</h3>
-    <p id="aiDevice" class="ai-note">On-device CPU inference · no cloud</p>
-    <p id="aiModel" class="ai-note">model —</p>
-    <h4>Inputs (live)</h4><div id="aiInputs"></div>
-    <h4>Outputs — flood risk by lane</h4><div id="aiOutputs"></div>
-    <p id="aiStats" class="ai-note">decisions 0 · inference — ms</p>
-    <button id="btnBench" class="btn small">▶ Benchmark AI (3,000 inferences)</button>
-    <p id="benchResult" class="ai-note">Press to measure on this Intel CPU.</p>
-  </aside>
 
   <div class="card speedo"><b id="hudSpeed">0</b><small> km/h</small></div>
-  <p class="keys-hint">← → steer · Space jump · ↓ brake · P pause · H AI panel · drag on touch</p>
+  <p class="keys-hint">← → steer · Space jump · ↓ brake · P pause · drag on touch</p>
 
   <div id="touchUI">
     <button id="tLeft" aria-label="Move left">◀</button>
@@ -63,36 +52,25 @@
 
 <!-- ============ START MENU ============ -->
 <section id="menu" class="overlay">
-  <div class="panel">
-    <div class="intel-strip"><span class="intel-logo">intel</span><span>GAME FOR GOOD 2026 · AI PC EDITION · ON-DEVICE INTEL CORE AI</span></div>
-    <div class="badges"><span class="badge saffron">Track 1 · PS01 Rebuild India: Intelligent Cities</span><span class="badge teal">Track 2 · AI Remake of a classic marble runner</span></div>
-    <h1>💧 Drop Runner</h1>
-    <p class="tagline">You are <b>Chip</b>, a heroic little Intel Core processor with a hover core. Fly through neon docks, a snowbound Arctic data center under the aurora, Intel Metro, a glowing Chip Fab and a starry Orbital Lab — a city-resilience mission in five districts.</p>
-    <p class="tagline">🏁 <b>How it ends:</b> clear all 5 districts and cross the <b>Intel City Gate at 2750 m</b> — follow the <b>checkered flags</b>! (then keep rolling endless if you want). Lose all your ❤️ hearts and you overheat — run over!</p>
-    <div class="mission-grid">
-      <div>🌊 <b>Beat the flood</b><br><small>The City AI predicts which lane floods next and warns you before you get there.</small></div>
-      <div>⚡ <b>Charge the Core</b><br><small>Collect glowing Core Energy cells, chain combos, dodge blockages and keep Chip’s hearts full.</small></div>
-      <div>🤖 <b>An AI director adapts</b><br><small>A trained neural net watches your crashes &amp; pickups and retunes speed + obstacles (all on your Intel CPU).</small></div>
-      <div>🐔 <b>Living world</b><br><small>Embankment trains, an overhead monorail, patrol drones at jump height, robot sweepers, spinning cooling fans and aurora skies over the Arctic data center.</small></div>
+  <div class="panel menu-panel">
+    <div class="intel-strip"><span class="intel-logo">intel</span><span>GAME FOR GOOD 2026</span></div>
+    <h1>⚡ Drop Runner</h1>
+    <p class="tagline">Pilot <b>Chip</b>, the Intel Core racer, through 5 neon districts.</p>
+    <div class="howto">
+      <div>🏁 <b>Finish:</b> follow the checkered flags to the gate at 2750 m</div>
+      <div>⚡ <b>Collect</b> Core Cells · 🚀 hit <b>boost pads</b> to smash crates</div>
+      <div>❤️ <b>Crashes cost a heart</b> — puddles only slow you down</div>
     </div>
-    <div class="controls-grid">
-      <span><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> steer</span>
-      <span><kbd>Space</kbd> / <kbd>W</kbd> jump (ramps launch you!)</span>
-      <span><kbd>↓</kbd> / <kbd>S</kbd> brake</span>
-      <span>📱 drag to steer, tap ⬆ to jump · 🎮 gamepad works</span>
+    <button id="btnStart" class="btn big">▶ PLAY</button>
+    <p class="controls-line"><kbd>←</kbd><kbd>→</kbd> steer · <kbd>Space</kbd> jump · <kbd>↓</kbd> brake · 📱 drag & tap</p>
+    <div class="opt-row">
+      <label><input type="checkbox" id="optAssist"> Gentler speed</label>
+      <label><input type="checkbox" id="optContrast"> Bright hazards</label>
+      <label><input type="checkbox" id="optLarge"> Big text</label>
+      <label><input type="checkbox" id="optCalm"> Calm mode</label>
     </div>
-    <fieldset class="options">
-      <legend>Accessibility &amp; assist</legend>
-      <label><input type="checkbox" id="optAssist"> Speed assist (gentler top speed)</label>
-      <label><input type="checkbox" id="optContrast"> High-contrast hazards</label>
-      <label><input type="checkbox" id="optLarge"> Large HUD text</label>
-      <label><input type="checkbox" id="optCalm"> Calm mode (no flashing banners)</label>
-    </fieldset>
-    <button id="btnStart" class="btn big">▶ Start rolling</button>
-    <p class="fineprint">Runs 100% on-device in the browser — built &amp; benchmarked for Intel-powered Windows PCs (Intel AI co-pilot dashboard in-game, press <kbd>H</kbd>). Inspired by <code>reference_game.mp4</code>: canal town → tunnel → autumn farm, chevron ramps, rolling ball — reimagined with five neon districts and an Intel Core chip hero, ending at a checkered-flag finish. Behind this menu: attract mode, the AI playing by itself.</p>
   </div>
 </section>
-
 <!-- ============ PAUSE ============ -->
 <section id="pauseMenu" class="overlay hidden">
   <div class="panel narrow">
@@ -106,31 +84,27 @@
 
 <!-- ============ GAME OVER ============ -->
 <section id="overMenu" class="overlay hidden">
-  <div class="panel">
-    <h2>🏙️ Run over — city report</h2>
+  <div class="panel narrow end-panel">
+    <h2>💥 Game Over</h2>
     <p class="tagline" id="overBlurb">Chip overheated this time.</p>
     <div id="finalStats" class="stats-grid"></div>
-    <button id="btnAgain" class="btn big">↻ Roll again</button>
-    <button id="btnCopy" class="btn ghost">⧉ Copy result text</button>
-    <button id="btnMenu2" class="btn ghost">⌂ Main menu</button>
-    <p class="fineprint" id="copyNote"></p>
+    <button id="btnAgain" class="btn big">↻ Try again</button>
+    <button id="btnMenu2" class="btn ghost">⌂ Menu</button>
   </div>
 </section>
-
 <!-- ============ WIN ============ -->
 <section id="winMenu" class="overlay hidden">
-  <div class="panel">
-    <div class="intel-strip"><span class="intel-logo">intel</span><span>CITY SAVED · ALL 5 DISTRICTS CLEARED</span></div>
-    <h2>🏆 You saved the city!</h2>
-    <div id="winRank">S</div>
-    <p class="tagline" id="winBlurb">Chip crossed the Intel City Gate — checkered flags waving. The docks glow, the Arctic data center hums free-cooled, Metro is flowing, the Fab is humming and the Orbital Lab is starlit — all powered by on-device Intel AI.</p>
+  <div class="panel narrow end-panel">
+    <div class="intel-strip"><span class="intel-logo">intel</span><span>CITY SAVED!</span></div>
+    <h2>🏆 You win!</h2>
+    <div id="winRank">B</div>
+    <p class="tagline" id="winBlurb">Chip crossed the checkered-flag finish gate.</p>
     <div id="winStats" class="stats-grid"></div>
-    <button id="btnContinue" class="btn big">∞ Keep rolling (endless)</button>
-    <button id="btnWinAgain" class="btn ghost">↻ Play again</button>
-    <button id="btnWinMenu" class="btn ghost">⌂ Main menu</button>
+    <button id="btnWinAgain" class="btn big">↻ Play again</button>
+    <button id="btnContinue" class="btn ghost">∞ Endless mode</button>
+    <button id="btnWinMenu" class="btn ghost">⌂ Menu</button>
   </div>
 </section>
-
 <noscript><p style="padding:2rem;color:#fff">Drop Runner needs JavaScript (and WebGL) to run.</p></noscript>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 <script type="module" src="src/main.js"></script>

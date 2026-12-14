@@ -19,9 +19,10 @@ Evaluation-criteria map (10 pts): creativity/gameplay innovation (3) — flood-p
 lanes, storm events, patrol drones, sweeper bots, train/monorail NPC schedules; real-world
 relevance (2) — monsoon flooding, drainage, energy-efficient free-cooling data centers;
 meaningful Intel integration (3) — trained MLP inference + drainage simulation run
-**100% on-device on the Intel CPU**, with a live benchmark/dashboard in-game;
-technical execution / measurable demo (2) — unit tests, validation MAE, FPS and
-inference-latency readouts, scripted demo mode.
+**100% on-device on the Intel CPU** (the director runs silently in-game; its
+benchmark is a dev tool, see below);
+technical execution / measurable demo (2) — unit tests, validation MAE, FPS
+readouts, scripted demo mode.
 
 ## Screenshots & demo video
 
@@ -49,7 +50,7 @@ demo PC for the smoothest final cut (see checklist below).
 | `←`/`→` or `A`/`D` | steer |
 | `Space` / `W` / `↑` | jump (chevron ramps launch you automatically) |
 | `↓` / `S` | brake |
-| `P` pause · `M` sound · `H` AI panel · `F`-style ⛶ button | pause / mute / Intel AI dashboard / fullscreen |
+| `P` pause · `M` sound · ⛶ button | pause / mute / fullscreen |
 | Touch / mouse | drag to steer, tap to jump, on-screen buttons |
 | Gamepad | left stick steers, A jumps |
 
@@ -75,16 +76,15 @@ large HUD text, calm mode (no flashing banners).
 
 The campaign runs through **5 districts of 550 m each**: 🌃 Neon Docks →
 ❄️ Arctic Data Center → 🌆 Intel Metro → 🏭 Chip Fab → 🚀 Orbital Lab. Storm events raise lane water
-levels (watch the AI co-pilot’s flood-risk bars climb when you open it with `H`),
-spawn more flood hazards in the predicted lanes, and darken the sky — including
+levels, spawn more flood hazards in the predicted lanes, and darken the sky — including
 a forced **final storm** in the last 300 m.
 
 **How it ends**
 - 🏆 **Win:** cross the **Intel City Gate at 2750 m** — look for the big waving
   **checkered flags** on both pillars and the checkered strip across the track → +500 bonus,
   S/A/B/C rank, confetti rollout — then keep going in endless mode if you dare.
-- 💀 **Lose:** resilience hits 0% → Chip overheats and the run ends with a city
-  report (distance, cleaned drains, best combo, AI inference stats).
+- 💀 **Lose:** all ❤️ hearts gone → Chip overheats and the run ends with a
+  simple report (distance, score, Core Cells collected).
 - The journey bar at the top tracks your progress through the districts. Along
   the way: 🔥 combo multiplier for chained pickups, 🎯 missions with point
   rewards, ⬆️ levels every 10 cleans (Chip burns brighter), 🛡️ shield pickups
@@ -92,9 +92,13 @@ a forced **final storm** in the last 300 m.
 
 **Obstacles by district:** garbage piles / Intel crates / chip
 crates, jumpable striped + laser barriers, flood, ice & coolant puddles (slow you),
-Metro/Arctic **drones flying at jump height (stay low!)**, and Fab
-**sweeper bots** patrolling sideways. Collect ⚡ Core Cells to charge the city
-(+resilience); crashes cost 12%.
+Metro/Arctic **drones flying at jump height (stay low!)**, Fab/Orbital
+**sweeper bots** patrolling sideways, and a **freight train crossing** the Docks
+(brake and let it pass — it has full collision and costs a heart).
+**Boost pads** (⚡ chevron pads) speed Chip up for 2.6 s — while boosting you
+**smash through** crates and barriers for bonus points.
+Collect ⚡ Core Cells to charge the city; every 30 cells repairs +1 ❤️.
+Crashes cost exactly **1 heart**; puddles only slow you.
 
 ## The AI (honest notes)
 
@@ -123,17 +127,12 @@ Everything runs locally in the browser. No cloud, no server calls after page loa
 
 ### Intel integration & measurable demo
 
-- Inference is plain JS executed by the browser on the **Intel CPU**; the
-  in-game co-pilot panel (robot button / press `H` — collapsed by default so
-  the game stays front-and-centre) shows live inputs/outputs, decisions,
-  avg/p95 inference ms, FPS, and the detected GPU (Intel Iris/UHD via WebGL
-  on Windows). Intel branding is woven through the world: Metro billboards
-  (“CORE ULTRA”, “AI PC — NO CLOUD NEEDED”, “GAME FOR GOOD 2026”), Intel-crate
-  pickups props, the finish-gate banner, and Chip’s own glowing die.
-- **Benchmark button** in the panel, or `npm run bench`, measures 20,000
-  inferences. Indicative result on the dev machine (Intel Core i5-12450H):
-  ~0.001 ms/inference (~10⁶ inferences/s) — the game needs 2 decisions/s.
-  Re-run it live on the Intel Windows demo machine for the judges’ number.
+- Inference is plain JS executed by the browser on the **Intel CPU**, silently
+  driving flood prediction and difficulty adaptation (no dashboard in the UI).
+- Measurable on demand (dev tools, not in-game): `npm run bench` runs 20,000
+  inferences of the shipped model — indicative result on the dev machine
+  (Intel Core i5-12450H): ~0.001 ms/inference (~10⁶/s); the game needs 2/s.
+  In the browser console: `__game.benchmark(3000)`.
 - Optional: `tools/openvino_demo.py` exports the same weights to an **OpenVINO**
   model and benchmarks them on the Intel CPU (`pip install openvino`, then
   `python3 tools/openvino_demo.py`). The game itself does not depend on it.
@@ -190,16 +189,15 @@ Per the problem statement, submit **before the deadline**:
    (docks → arctic → metro → fab → orbital → finish-gate win). For the final submission,
    re-record on the Intel Windows PC (Win+G Game Bar or OBS), ideally portrait
    720×960 to mirror the reference: menu → neon docks run (crane, boat, ramp),
-   storm surge with the AI co-pilot open (`H`) → Arctic Data Center (patrol drone, aurora) → Intel Metro (monorail, drone) →
+   storm surge → Arctic Data Center (patrol drone, aurora) → Intel Metro (monorail, drone) →
    Chip Fab → Orbital Lab (rocket) → cross the checkered finish gate →
-   press the **Benchmark AI** button on camera. The `?demo=1`
+   finish gate. Bench the AI on camera via `npm run bench` in a terminal if you like. The `?demo=1`
    autopilot makes hands-free recording easy.
 4. Team ≤ 4, registered via the WhatsApp-group link.
 
 > ⚠️ Platform rule: development/testing/final demo must be on **Intel-powered
 > Windows PCs**. This repo was built and benchmarked on an Intel Core i5 machine;
-> do the final run-through + video + benchmark screenshot on the Intel Windows
-> demo laptop so the dashboard shows the Intel GPU string on camera.
+> do the final run-through + video on the Intel Windows demo laptop.
 
 ## Tech & structure
 

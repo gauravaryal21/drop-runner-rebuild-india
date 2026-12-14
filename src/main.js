@@ -53,7 +53,7 @@ const S = {
   assist: false, rampHintShown: false,
   overShown: false,
   combo: 0, comboUntil: 0, bestCombo: 0, level: 1,
-  shield: false, magnetUntil: 0,
+  shield: false, magnetUntil: 0, boostUntil: 0, lastBoostDist: -999,
   finished: false, finishSpawned: false, finishWarned: false, finalStormWarned: false, lastPowerDist: -999,
   missionsDone: {}, lastZone: -1, wonRollout: 0,
 };
@@ -148,6 +148,9 @@ const SoundFX = {
   splash() { this.noiseHit(0.12, 0.07, 'bandpass', 950, 280); },
   squawk() { this.tone(1400, 0.09, 'square', 0.08, -700); },
   powerup() { if (!this.ctx || this.muted) return; [523, 659, 784, 1047].forEach((f, i) => this.toneAt(f, this.ctx.currentTime + i * 0.07, 0.18, 'triangle', 0.15)); },
+  boost() { this.noiseHit(0.45, 0.16, 'bandpass', 300, 3400); this.tone(420, 0.35, 'sawtooth', 0.05, 700); },
+  smash() { this.noiseHit(0.22, 0.22, 'lowpass', 2600, 300); this.tone(170, 0.18, 'square', 0.12, -80); },
+  horn() { this.tone(311, 0.45, 'sawtooth', 0.1); this.tone(370, 0.45, 'sawtooth', 0.08); },
   levelup() { if (!this.ctx || this.muted) return; [440, 554, 659, 880].forEach((f, i) => this.toneAt(f, this.ctx.currentTime + i * 0.08, 0.2, 'triangle', 0.14)); },
   win() {
     if (!this.ctx || this.muted) return;
@@ -1014,6 +1017,51 @@ function makeHoloPlanet(parent, x, z, r) {
   animators.push({ obj: spin, fn: (t, dt) => { spin.rotation.y += dt * 0.7; spin.position.y = 4.1 + Math.sin(t * 0.9 + seed) * 0.25; } });
   return g;
 }
+function makeTrainCrossing(parent) {
+  // Freight train crossing the whole track sideways (loco leads at +x local).
+  const g = new THREE.Group(); parent.add(g);
+  const carXs = [0, 6.8, 13.6, 20.4];
+  carXs.forEach((cx, i) => {
+    const car = new THREE.Group(); car.position.x = 10.2 - cx; g.add(car);
+    if (i === 0) {
+      box(car, M.barnRed, 4.6, 2.5, 2.3, 0, 1.75, 0);
+      box(car, M.darkMetal, 1.4, 1.1, 2.0, 1.5, 3.4, 0);
+      box(car, M.window, 0.1, 0.8, 1.7, 2.32, 2.1, 0);
+      put(car, G.ball, M.lampGlow, 2.42, 1.5, -0.7, 0.3, 0.3, 0.3);
+      put(car, G.ball, M.lampGlow, 2.42, 1.5, 0.7, 0.3, 0.3, 0.3);
+      box(car, M.neonCyan, 0.12, 0.3, 2.2, 2.32, 2.85, 0);
+    } else {
+      box(car, M.darkMetal, 5.8, 0.5, 2.2, 0, 0.75, 0);
+      box(car, M.containers[(i - 1) % M.containers.length], 5.4, 2.2, 2.1, 0, 2.1, 0);
+      box(car, M.containers[(i + 1) % M.containers.length], 3.2, 1.4, 1.9, -0.4, 3.9, 0);
+    }
+    for (const sx of [-1, 1]) for (const wz of [-0.95, 0.95])
+      put(car, G.cyl, M.tire, sx * 1.8, 0.42, wz, 0.82, 0.3, 0.82, Math.PI / 2, 0, 0);
+  });
+  return g;
+}
+const boostTex = canvasTex(128, 256, (g, w, h) => {
+  g.fillStyle = '#062a44'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#22d3ee'; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12);
+  g.fillStyle = '#7fe7ff';
+  for (const cy of [62, 128, 194]) {
+    g.beginPath(); g.moveTo(18, cy + 26); g.lineTo(w / 2, cy - 24); g.lineTo(w - 18, cy + 26);
+    g.lineTo(w - 18, cy + 46); g.lineTo(w / 2, cy - 4); g.lineTo(18, cy + 46); g.closePath(); g.fill();
+  }
+  g.fillStyle = '#ffffff'; g.font = '900 30px Arial'; g.textAlign = 'center'; g.fillText('BOOST', w / 2, 242);
+});
+function makeBoostPad(parent) {
+  const g = new THREE.Group(); parent.add(g);
+  const mat = std(0xffffff, { map: boostTex, emissive: 0x38bdf8, emissiveMap: boostTex, emissiveIntensity: 0.9, roughness: 0.4 });
+  const pad = put(g, G.plane, mat, 0, 0.06, 0, 2.4, 3.4, 1, -Math.PI / 2);
+  pad.castShadow = false;
+  for (const sx of [-1, 1]) {
+    box(g, M.neonAmber, 0.16, 0.22, 3.4, sx * 1.3, 0.11, 0);
+    put(g, G.ball, M.neonCyan, sx * 1.3, 0.38, -1.55, 0.26, 0.26, 0.26);
+    put(g, G.ball, M.neonCyan, sx * 1.3, 0.38, 1.55, 0.26, 0.26, 0.26);
+  }
+  return g;
+}
 function makePowerup(parent, kind) {
   const g = new THREE.Group(); parent.add(g);
   if (kind === 'shield') {
@@ -1358,6 +1406,12 @@ function spawnRow(rowDist) {
       addEntity(d.g, 'drop', LANES[lane], z - 3 + i * 2.2, { lane, r: 0.55, y: 0.95, core: d.core });
     }
   }
+  // --- boost pads: drive over them for a risky speed burst ---
+  if (!grace && r() < 0.1 && rowDist - S.lastBoostDist > 200) {
+    S.lastBoostDist = rowDist;
+    const lane = (r() * 3) | 0;
+    addEntity(makeBoostPad(new THREE.Group()), 'boost', LANES[lane], z, { lane, r: 1.2 });
+  }
   // --- powerups: shield core / magnet (rare, alternating) ---
   if (!grace && r() < 0.07 && rowDist - S.lastPowerDist > 230) {
     S.lastPowerDist = rowDist;
@@ -1388,6 +1442,17 @@ function spawnTractor() {
   const e = addEntity(t, 'tractor', fromLeft ? -9.5 : 9.5, -72, { r: 1.7, dir: fromLeft ? 1 : -1, selfSpeed: 0 });
   e.obj.rotation.y = fromLeft ? Math.PI / 2 : -Math.PI / 2;
   if (S.mode === 'playing') showBanner('🚜 Tractor crossing ahead — time it!', 2400);
+}
+function spawnTrainCrossing() {
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  const train = makeTrainCrossing(new THREE.Group());
+  const e = addEntity(train, 'trainx', dir > 0 ? -26 : 26, -58, { r: 0, dir, selfSpeed: 0 });
+  e.obj.rotation.y = dir > 0 ? 0 : Math.PI;
+  SoundFX.horn();
+  if (S.mode === 'playing') showBanner('🚆 Train crossing ahead — brake and let it pass!', 2600);
+}
+function spawnBoostPad(z = -42, x = 0) {
+  addEntity(makeBoostPad(new THREE.Group()), 'boost', x, z, { r: 1.2 });
 }
 function spawnDrone() {
   addEntity(makeDrone(new THREE.Group()), 'drone', -1.5, -55, { r: 1.05, dir: 1, baseX: -1.5, seed: 2, y: 1.35 });
@@ -1429,7 +1494,6 @@ addEventListener('keydown', (ev) => {
   if (ev.code === 'Space' || ev.code === 'ArrowUp' || ev.code === 'KeyW') jumpQueued = true;
   if (ev.code === 'KeyP' || ev.code === 'Escape') togglePause();
   if (ev.code === 'KeyM') toggleSound();
-  if (ev.code === 'KeyH') toggleAIPanel();
   if (ev.code === 'Enter' && S.mode === 'menu') startGame();
 });
 addEventListener('keyup', (ev) => keys.delete(ev.code));
@@ -1511,7 +1575,6 @@ function showToast(text, dur = 2400) {
   const t = $('toast'); t.textContent = text; t.classList.remove('hidden');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), dur);
 }
-function toggleAIPanel() { $('aiPanel').classList.toggle('hidden'); }
 function toggleSound() {
   SoundFX.ensure();
   SoundFX.muted = !SoundFX.muted;
@@ -1523,44 +1586,6 @@ function togglePause() {
   if (S.mode === 'playing') { S.mode = 'paused'; $('pauseMenu').classList.remove('hidden'); }
   else if (S.mode === 'paused') { S.mode = 'playing'; $('pauseMenu').classList.add('hidden'); }
 }
-
-// AI panel rows
-const aiInputRows = [], aiOutputRows = [];
-{
-  const short = ['speed', 'player X', 'crash rate', 'collect rate', 'near miss', 'run time', 'rain', 'biome', 'water L', 'water C', 'water R'];
-  const inBox = $('aiInputs');
-  FEATURE_NAMES.forEach((_, i) => {
-    const row = document.createElement('div'); row.className = 'ai-row';
-    row.innerHTML = `<span>${short[i] || _}</span><span class="mini"><i style="width:0%"></i></span><span class="v">0%</span>`;
-    inBox.appendChild(row);
-    aiInputRows.push({ bar: row.querySelector('i'), val: row.querySelector('.v') });
-  });
-  const outBox = $('aiOutputs');
-  const outNames = ['difficulty', 'flood L', 'flood C', 'flood R'];
-  outNames.forEach((n) => {
-    const row = document.createElement('div'); row.className = 'ai-row out';
-    row.innerHTML = `<span>${n}</span><span class="mini"><i style="width:0%"></i></span><span class="v">0%</span>`;
-    outBox.appendChild(row);
-    aiOutputRows.push({ bar: row.querySelector('i'), val: row.querySelector('.v'), row });
-  });
-  const info = ai.modelInfo();
-  $('aiModel').innerHTML = `<b>${info.name}</b> · ${info.parameters} params · val MAE ${info.valMAE}`;
-  try {
-    const gl = renderer.getContext();
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
-    const intel = gpu.match(/Intel[^,()]*/);
-    const label = intel ? `Intel GPU · ${intel[0].trim()} (ANGLE)` : (gpu ? `GPU · ${gpu.replace(/^ANGLE \(/, '').slice(0, 52)}` : 'WebGL renderer');
-    $('aiDevice').innerHTML = `On-device CPU inference · ${navigator.hardwareConcurrency || '?'} threads<br>${label}`;
-  } catch (e) { /* keep default label */ }
-}
-$('btnBench').addEventListener('click', () => {
-  const r = ai.benchmark(3000);
-  $('benchResult').innerHTML =
-    `<b>${r.iters.toLocaleString()} inferences in ${r.totalMs.toFixed(1)} ms</b> — ` +
-    `${r.avgMs.toFixed(4)} ms each (${Math.round(1000 / r.avgMs).toLocaleString()}/s) on this CPU. ` +
-    `The director needs ~2/s, so AI costs &lt;0.02% of a core.`;
-});
 
 // ---------------------------------------------------------------- game flow
 function resetRun() {
@@ -1575,7 +1600,7 @@ function resetRun() {
     aiTimer: 0, events: { crash: [], collect: [], near: [] },
     garbageLevel: [0.1, 0.05, 0.15], rampHintShown: false, overShown: false,
     combo: 0, comboUntil: 0, bestCombo: 0, level: 1,
-    shield: false, magnetUntil: 0, lastPowerDist: -999,
+    shield: false, magnetUntil: 0, boostUntil: 0, lastBoostDist: -999, lastPowerDist: -999,
     finished: false, finishSpawned: false, finishWarned: false, finalStormWarned: false,
     missionsDone: {}, lastZone: -1,
   });
@@ -1597,7 +1622,6 @@ function startGame() {
   $('overMenu').classList.add('hidden');
   $('winMenu').classList.add('hidden');
   $('hud').classList.remove('hidden');
-  $('aiPanel').classList.add('hidden'); // co-pilot on demand (robot button / H) — game first
   showBanner('⚡ Hover! Collect Core Energy — 🏁 finish at 2750 m', 2600);
 }
 function toMenu() {
@@ -1608,15 +1632,11 @@ function toMenu() {
   resetRun();
 }
 function statsHTML() {
-  const info = ai.modelInfo(), lat = ai.latencyStats();
   const elapsed = `${Math.floor(S.time / 60)}:${String(Math.floor(S.time % 60)).padStart(2, '0')}`;
   return [
-    [`${Math.floor(S.distance).toLocaleString()} m`, `${elapsed} elapsed · distance rolled`],
+    [`${Math.floor(S.distance).toLocaleString()} m`, elapsed],
     [S.score.toLocaleString(), 'points'],
-    [S.cleaned, '⚡ Core Cells collected'],
-    [`x${S.bestCombo}`, '🔥 best combo'],
-    [S.crashes, '💥 crashes'],
-    [`${lat.avgMs.toFixed(3)} ms`, `AI inference avg · ${info.decisions} decisions`],
+    [S.cleaned, `⚡ Core Cells · 🔥 x${S.bestCombo}`],
   ].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
 }
 function rankFor() {
@@ -1691,18 +1711,9 @@ $('btnMenu1').addEventListener('click', toMenu);
 $('btnMenu2').addEventListener('click', toMenu);
 $('btnPause').addEventListener('click', togglePause);
 $('btnSound').addEventListener('click', () => { SoundFX.ensure(); toggleSound(); });
-$('btnAI').addEventListener('click', toggleAIPanel);
 $('btnFull').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else $('scene').requestFullscreen?.().catch(() => {});
-});
-$('btnCopy').addEventListener('click', async () => {
-  const lat = ai.latencyStats();
-  const txt = `Drop Runner — Rebuild India | ${Math.floor(S.distance)} m, ${S.score} pts, ` +
-    `${S.cleaned} Core Cells collected, ${S.crashes} crashes | City AI: ${ai.modelInfo().decisions} decisions, ` +
-    `avg inference ${lat.avgMs.toFixed(3)} ms on-device (Intel CPU)`;
-  try { await navigator.clipboard.writeText(txt); $('copyNote').textContent = 'Copied: ' + txt; }
-  catch (e) { $('copyNote').textContent = txt; }
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && S.mode === 'playing') togglePause();
@@ -1723,6 +1734,7 @@ const CRASH_MSGS = {
   barrier: '💥 Barrier! Jump it — or dodge the lane',
   drone: '🛸 Too high! Drones patrol jump height — stay grounded',
   tractor: '🚜 Tractor! Time the crossing',
+  train: '🚆 Train! Brake (↓) and let it pass',
 };
 function crash(kind) {
   if (S.mode === 'menu' || demoMode) return;
@@ -1739,15 +1751,27 @@ function crash(kind) {
   S.crashSlowUntil = S.time + 1.6;
   S.crashes++; pushEvent('crash');
   S.combo = 0;
-  S.resilience = clamp(S.resilience - 12, 0, 100);
+  S.resilience = clamp(S.resilience - 20, 0, 100); // exactly one heart
   S.shake = 0.5;
   burst(S.px, 0.7, -0.5, 14, 3, 4);
   SoundFX.crash();
-  showToast(CRASH_MSGS[kind] || '💥 Crash! Chip integrity −12');
-  spawnPopup('💔 CRASH', 'bad');
+  showToast(CRASH_MSGS[kind] || '💥 Crash! −1 ❤️');
+  spawnPopup('💔 −1 HEART', 'bad');
+  updateHUD(true);
   if (S.resilience <= 0) gameOver();
 }
 function comboMult() { return clamp(1 + Math.floor(S.combo / 5), 1, 5); }
+function smashThrough(e) {
+  // Boosting through crates/barriers: smash them, bonus points, tiny shake.
+  e.obj.visible = false;
+  burst(e.x, 0.8, e.z, 16, 4, 5);
+  SoundFX.smash();
+  S.shake = Math.max(S.shake, 0.22);
+  if (S.mode === 'playing') {
+    S.score += 15;
+    spawnPopup('SMASH +15', 'gold');
+  }
+}
 function scorePopupAt(x, y, z, text, cls = '') {
   try {
     const v = new THREE.Vector3(x, y, z).project(camera);
@@ -1879,10 +1903,16 @@ function update(dt) {
   let targetSpeed;
   if (S.mode === 'over') targetSpeed = 0;
   else if (S.mode === 'won') targetSpeed = 7;
-  else if (attract) targetSpeed = 15;
+  else if (attract) {
+    targetSpeed = 15 + (S.time < S.boostUntil ? 9 : 0);
+    for (const e of entities) {
+      if (e.kind === 'trainx' && e.z > -36 && e.z < -6 && S.px > e.x - 15 && S.px < e.x + 15) { targetSpeed = 5; break; }
+    }
+  }
   else {
     targetSpeed = 13.5 + diff * 6.5 + Math.min(S.distance / 1800, 3);
     if (opts.assist) targetSpeed = Math.min(targetSpeed, 13.5);
+    if (S.time < S.boostUntil) targetSpeed += 9;
     if (keys.has('ArrowDown') || keys.has('KeyS') || touch.brake) targetSpeed *= 0.62;
     if (S.time < S.crashSlowUntil) targetSpeed *= 0.55;
   }
@@ -1926,6 +1956,10 @@ function update(dt) {
       e.x += e.dir * 2.3 * dt; e.obj.position.x = e.x;
       if (e.x > 10 || e.x < -10) { scene.remove(e.obj); entities.splice(i, 1); continue; }
     }
+    if (e.kind === 'trainx') {
+      e.x += e.dir * 7.5 * dt; e.obj.position.x = e.x;
+      if (e.x > 38 || e.x < -38) { scene.remove(e.obj); entities.splice(i, 1); continue; }
+    }
     if (e.kind === 'drone') {
       e.x += e.dir * dt * 1.7;
       if (e.x > 3.1) { e.x = 3.1; e.dir = -1; } if (e.x < -3.1) { e.x = -3.1; e.dir = 1; }
@@ -1950,6 +1984,14 @@ function update(dt) {
       e.used = true; S.vy = 13.8; S.grounded = false; SoundFX.jump();
       burst(S.px, 0.5, -1, 8, 2, 3);
     }
+    // boost pad trigger
+    if (e.kind === 'boost' && !e.hit && Math.abs(S.px - e.x) < 1.3 && Math.abs(e.z) < 1.5 && S.py < 1.3) {
+      e.hit = true; e.obj.visible = false;
+      S.boostUntil = S.time + 2.6;
+      burst(e.x, 0.6, e.z, 14, 3, 4);
+      SoundFX.boost();
+      if (playing) { S.score += 10; spawnPopup('🚀 BOOST!', 'gold'); }
+    }
     // flood puddle drag
     if (e.kind === 'flood' && S.grounded && Math.abs(S.px - e.x) < 1.3 && Math.abs(e.z) < 1.8) {
       flooded = true;
@@ -1970,7 +2012,12 @@ function update(dt) {
           S.bestCombo = Math.max(S.bestCombo, S.combo);
           const pts = 10 * comboMult();
           S.score += pts; S.cleaned++; pushEvent('collect');
-          S.resilience = clamp(S.resilience + 1.6, 0, 100);
+          if (S.cleaned % 30 === 0 && S.resilience < 100) {
+            S.resilience = clamp(S.resilience + 20, 0, 100);
+            showToast('❤️ +1 heart! Every 30 Core Cells repairs Chip');
+            spawnPopup('+1 ❤️', 'gold');
+            SoundFX.levelup();
+          }
           scorePopupAt(e.x, e.obj.position.y + 0.4, e.z, comboMult() > 1 ? `+${pts} x${comboMult()}` : `+${pts}`);
         }
         burst(e.x, e.obj.position.y, e.z, 6, 2, 3);
@@ -1978,13 +2025,23 @@ function update(dt) {
       }
     } else if ((e.kind === 'garbage' || e.kind === 'tractor' || e.kind === 'sweeper') && !e.hit) {
       const rr = e.r + 0.38;
-      if (dx * dx + e.z * e.z < rr * rr && S.py < 1.0) { e.hit = true; crash(e.kind); }
+      if (dx * dx + e.z * e.z < rr * rr && S.py < 1.0) {
+        e.hit = true;
+        if (e.kind === 'garbage' && S.time < S.boostUntil) smashThrough(e);
+        else crash(e.kind);
+      }
     } else if (e.kind === 'barrier' && !e.hit) {
       const rr = e.r + 0.3;
-      if (dx * dx + e.z * e.z < rr * rr && S.py < 0.78) { e.hit = true; crash('barrier'); }
+      if (dx * dx + e.z * e.z < rr * rr && S.py < 0.78) {
+        e.hit = true;
+        if (S.time < S.boostUntil) smashThrough(e);
+        else crash('barrier');
+      }
     } else if (e.kind === 'drone' && !e.hit) {
       const rr = e.r + 0.35;
       if (dx * dx + e.z * e.z < rr * rr && S.py > 0.55) { e.hit = true; crash('drone'); }
+    } else if (e.kind === 'trainx' && !e.hit) {
+      if (Math.abs(e.z) < 1.5 && S.px > e.x - 13 && S.px < e.x + 13 && S.py < 2.4) { e.hit = true; crash('train'); }
     }
     if (e.kind === 'powerup' && !e.hit) {
       const dy = (S.py + 0.6) - e.obj.position.y;
@@ -2043,8 +2100,11 @@ function update(dt) {
   if (S.distance > S.nextTrainAt) {
     S.nextTrainAt = S.distance + 1400 + Math.random() * 700;
     if (zoneNow === 0) {
-      spawnDrone();
-      if (playing) showBanner('🛸 Dock patrol drone ahead — stay low!', 2200);
+      if (Math.random() < 0.55) spawnTrainCrossing();
+      else {
+        spawnDrone();
+        if (playing) showBanner('🛸 Dock patrol drone ahead — stay low!', 2200);
+      }
     }
   }
   if (S.distance > S.nextFlockAt) {
@@ -2187,21 +2247,7 @@ function updateHUD(force) {
     $('hearts').textContent = '❤️'.repeat(hearts) + '🖤'.repeat(5 - hearts);
   }
   $('hudSpeed').textContent = Math.round(S.speed * 3.6);
-  if (!$('aiPanel').classList.contains('hidden') && ai.features) {
-    ai.features.forEach((v, i) => {
-      aiInputRows[i].bar.style.width = Math.round(v * 100) + '%';
-      aiInputRows[i].val.textContent = Math.round(v * 100);
-    });
-    const outs = [ai.outputs.difficulty, ...ai.outputs.flood];
-    outs.forEach((v, i) => {
-      aiOutputRows[i].bar.style.width = Math.round(v * 100) + '%';
-      aiOutputRows[i].val.textContent = Math.round(v * 100);
-      aiOutputRows[i].row.classList.toggle('danger', i > 0 && v > 0.62);
-    });
-    const lat = ai.latencyStats();
-    $('aiStats').innerHTML = `decisions <b>${ai.decisions}</b> · inference avg <b>${lat.avgMs.toFixed(3)} ms</b> ` +
-      `(p95 ${lat.p95Ms.toFixed(3)}) · <b>${Math.round(S.fps)} fps</b>`;
-  }
+  $('hudSpeed').style.color = S.time < S.boostUntil ? '#ffb020' : '';
 }
 
 // ---------------------------------------------------------------- boot & loop
@@ -2264,7 +2310,7 @@ loop();
 // debug / judging hooks (also used by automated tests & demo recording)
 window.__game = {
   state: S, ai, startGame, resetRun, spawnRow, spawnTrain, spawnTractor, spawnFlock, spawnMonorail,
-  spawnDrone, spawnSweeper, spawnPowerup,
+  spawnDrone, spawnSweeper, spawnPowerup, spawnTrainCrossing, spawnBoostPad,
   setQuality: (n) => { qualityLevel = n; if (n >= 1) useBloom = false; if (n >= 2) { sun.castShadow = false; renderer.setPixelRatio(1); } },
   crash, gameOver, winRun, continueEndless,
   benchmark: (n) => ai.benchmark(n),
