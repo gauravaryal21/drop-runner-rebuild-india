@@ -191,8 +191,8 @@ Per the problem statement, submit **before the deadline**:
 1. **Live link** — deploy this folder to any static host. GitHub Pages example:
    push this folder as a repo → Settings → Pages → deploy from branch → URL is
    `https://<user>.github.io/<repo>/`. (Netlify/Vercel “drop folder” also works.)
-   Record the URL here: _TO FILL AFTER DEPLOY_
-2. **GitHub repo link** — _TO FILL AFTER PUSH_
+   Live URL: **https://gauravaryal21.github.io/drop-runner-rebuild-india/**
+2. **GitHub repo link** — https://github.com/gauravaryal21/drop-runner-rebuild-india
 3. **Demo video** — a ready-made autopilot recording is in `docs/demo.mp4`
    (docks → arctic → metro → fab → orbital → finish-gate win). For the final submission,
    re-record on the Intel Windows PC (Win+G Game Bar or OBS), ideally portrait
